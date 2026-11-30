@@ -68,3 +68,5 @@ bin/
 # Local workspace with a platform kit checkout (ADR 0013)
 services/api/go.work
 services/api/go.work.sum
+# iOS signing team stays local; CI passes IOS_TEAM_ID
+apps/mobile/ios/Flutter/Team.xcconfig
