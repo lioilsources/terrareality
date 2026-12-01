@@ -69,11 +69,11 @@ jobs:
       # while the optional SENTRY_DSN_MOBILE secret is unset.
       - name: Build release AAB
         working-directory: apps/mobile
-        run: flutter build appbundle --release --dart-define=API_URL=https://api.terrareality.cz --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
+        run: flutter build appbundle --release --dart-define=API_URL=${{ vars.API_URL }} --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
 
       - name: Build release APK
         working-directory: apps/mobile
-        run: flutter build apk --release --dart-define=API_URL=https://api.terrareality.cz --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
+        run: flutter build apk --release --dart-define=API_URL=${{ vars.API_URL }} --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
 
       - name: Verify APK signing certificate
         run: |

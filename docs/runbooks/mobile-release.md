@@ -3,7 +3,7 @@
 Pipeline je z repa Distribution (`.github/workflows/release-ios.yml`, `release-android.yml`);
 spouští ji tag `v*` nebo ruční `workflow_dispatch`. iOS jde do TestFlightu, Android (AAB + APK)
 do GitHub Release a do Firebase App Distribution (krok se přeskočí, dokud není
-`FIREBASE_ANDROID_APP_ID`). Build vždy s `API_URL=https://api.terrareality.cz`; Sentry jen se
+`FIREBASE_ANDROID_APP_ID`). Build bere `API_URL` z proměnné repa `vars.API_URL` (doména zatím není rozhodnutá); Sentry jen se
 secretem `SENTRY_DSN_MOBILE`.
 
 Bundle id `com.ol1n.terrareality` (dřív `cz.terrareality.terrareality`, nikdy nevydáno).

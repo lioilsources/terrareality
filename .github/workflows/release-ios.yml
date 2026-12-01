@@ -111,7 +111,7 @@ jobs:
       # while the optional SENTRY_DSN_MOBILE secret is unset.
       - name: Build Flutter iOS (no codesign)
         working-directory: apps/mobile
-        run: flutter build ios --release --no-codesign --dart-define=API_URL=https://api.terrareality.cz --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
+        run: flutter build ios --release --no-codesign --dart-define=API_URL=${{ vars.API_URL }} --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_MOBILE }} --dart-define=SENTRY_ENVIRONMENT=production
 
       - name: Archive with manual signing
         env:
