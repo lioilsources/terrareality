@@ -169,10 +169,10 @@ Checklist se odškrtává v PR / issue „Launch“ s datem a jménem; tento sou
 - [x] Flutter v0: hledání s mapou, chat, žádost, prohlídky, nájemní portál, push; widget testy — my · repo
 - [ ] **Nativní nastavení MapLibre a Sentry neověřené na tomto Macu** (xcodebuild visí; iOS build
       a běh na zařízení zopakovat na jiném Macu / v CI s macOS) — my · venku
-- [ ] Apple Developer účet, App ID `cz.terrareality.terrareality`, push certifikát/klíč APNs,
+- [ ] Apple Developer účet, App ID `com.ol1n.terrareality`, push certifikát/klíč APNs,
       Sign in with Apple — zákazník · venku
-- [ ] TestFlight: `flutter build ipa --release` (verze z `pubspec.yaml`), upload přes Xcode/Transporter,
-      interní testeři, export compliance — my · venku
+- [ ] TestFlight: tag `v*` spustí `release-ios.yml` (upload do TestFlightu, export compliance v Info.plist),
+      interní testeři; ruční kroky v `mobile-release.md` — my · venku
 - [ ] Google Play Console, upload klíč, `flutter build appbundle --release`, interní testovací track,
       data safety formulář — zákazník (účet) + my (build) · venku
 - [ ] Podpis Androidu (Play App Signing): upload klíč
@@ -180,9 +180,9 @@ Checklist se odškrtává v PR / issue „Launch“ s datem a jménem; tento sou
       -validity 10000 -alias upload`, `apps/mobile/android/key.properties` podle `key.properties.example`
       (obojí gitignorované, záloha v trezoru hesel); bez `key.properties` release build záměrně selže.
       V Play Console zapnout Play App Signing a nahrát upload certifikát — my · venku
-- [ ] App Links / Universal Links: `/.well-known/assetlinks.json` (package `cz.terrareality.terrareality`,
+- [ ] App Links / Universal Links: `/.well-known/assetlinks.json` (package `com.ol1n.terrareality`,
       SHA-256 **app signing** certifikátu z Play Console) a `/.well-known/apple-app-site-association`
-      (`<TEAM_ID>.cz.terrareality.terrareality`, cesty `/zpravy`, `/zadosti`, `/smlouvy`, `/inzerat`,
+      (`<TEAM_ID>.com.ol1n.terrareality`, cesty `/zpravy`, `/zadosti`, `/smlouvy`, `/inzerat`,
       `/prohlidky` vč. podcest `/*` a přesně `/auth/magic` a `/auth/reset` — e-mailové odkazy s `?token=`;
       `/auth/callback/*` a `/auth/oidc/*` aplikace **nebere**, zůstávají na webu) na `terrareality.cz`
       i `app.terrareality.cz`. Šablony jsou v `apps/web/static/.well-known/`, vyplňuje je Caddy
@@ -193,7 +193,7 @@ Checklist se odškrtává v PR / issue „Launch“ s datem a jménem; tento sou
       z manifestu, `assetlinks.json` žádné cesty nemá. `WEB_BASE_URL` api musí být jeden z těchto dvou
       hostů (dnes `https://app.terrareality.cz`), jinak se odkazy z e-mailů v aplikaci neotevřou.
       Ověření: Apple `https://app-site-association.cdn-apple.com/a/v1/app.terrareality.cz`, Google
-      Digital Asset Links API / `adb shell pm get-app-links cz.terrareality.terrareality`.
+      Digital Asset Links API / `adb shell pm get-app-links com.ol1n.terrareality`.
       App ID s capability Associated Domains a Push Notifications — my (web) + zákazník (Apple účet) · venku
 - [ ] Release build vždy s `--dart-define=API_URL=https://api.terrareality.cz` (bez něj aplikace při
       startu spadne, nikdy nemíří na localhost) — my · venku

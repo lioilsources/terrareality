@@ -1,4 +1,4 @@
-package cz.terrareality.terrareality
+package com.ol1n.terrareality
 
 import io.flutter.embedding.android.FlutterActivity
 
