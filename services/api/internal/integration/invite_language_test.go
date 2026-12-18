@@ -46,6 +46,9 @@ func TestInvitationLanguage(t *testing.T) {
 	invite := func(lease, party uuid.UUID, email string, body map[string]any, want string) detail {
 		t.Helper()
 		var d detail
+		if body == nil { // a nil map would be sent as JSON null, which is not an object
+			body = map[string]any{}
+		}
 		e.must(200, "POST", lpath+"/"+lease.String()+"/parties/"+party.String()+"/invite", ownerTok, body, &d)
 		m, ok := e.outbox.Last(email, "lease_invitation")
 		if !ok || !strings.Contains(m.Text, want) || !strings.Contains(m.Text, "http://web.test/smlouvy/"+lease.String()) {

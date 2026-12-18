@@ -81,7 +81,10 @@ const party = (extra: Record<string, unknown>) => ({
 	...extra
 });
 
-const importedDetail = (parties: ReturnType<typeof party>[], extra = {}) => ({
+const importedDetail = (
+	parties: ReturnType<typeof party>[],
+	extra: { tenant_locale?: 'cs' | 'en'; contract_scan_url?: string } = {}
+) => ({
 	lease: {
 		id: '0192f0c0-0000-7000-8000-0000000000aa',
 		org_id: '0192f0c0-0000-7000-8000-0000000000bb',
@@ -115,7 +118,7 @@ const importedDetail = (parties: ReturnType<typeof party>[], extra = {}) => ({
 	deposit_amount: 3_700_000,
 	services_amount: 0,
 	deposit_held: true,
-	tenant_locale: 'cs',
+	tenant_locale: 'cs' as 'cs' | 'en',
 	clauses: [],
 	total_debt: 0,
 	sign_providers: [],
