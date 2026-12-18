@@ -40,6 +40,7 @@ doc/BankOverview.md
 doc/BankTransaction.md
 doc/BillingApi.md
 doc/BookViewingRequest.md
+doc/CancelLeaseImportRequest.md
 doc/CatalogApi.md
 doc/ChangeListingStatusRequest.md
 doc/ChangePasswordRequest.md
@@ -325,6 +326,7 @@ lib/model/bank_link.dart
 lib/model/bank_overview.dart
 lib/model/bank_transaction.dart
 lib/model/book_viewing_request.dart
+lib/model/cancel_lease_import_request.dart
 lib/model/change_listing_status_request.dart
 lib/model/change_password_request.dart
 lib/model/chat_request.dart

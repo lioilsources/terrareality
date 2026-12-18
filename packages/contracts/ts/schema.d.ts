@@ -2229,6 +2229,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{orgId}/leases/{leaseId}/cancel-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+                leaseId: components["parameters"]["LeaseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a wrongly imported lease without payments (to import it again with the right data)
+         * @description The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported
+         *     with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the
+         *     lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every
+         *     ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero),
+         *     payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is
+         *     written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`,
+         *     409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a
+         *     notice instead), 422 `cancel_reason_required`.
+         */
+        post: operations["cancelLeaseImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{orgId}/leases/{leaseId}/contract-scan": {
         parameters: {
             query?: never;
@@ -4803,6 +4833,8 @@ export interface components {
             deposit_held: boolean;
             /** @description Imported lease: short-lived download link of the paper contract's scan. */
             contract_scan_url?: string;
+            /** @description Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport). */
+            import_cancellable?: boolean;
             clauses: string[];
             change_request?: string;
             parties: components["schemas"]["LeaseParty"][];
@@ -8922,6 +8954,37 @@ export interface operations {
         };
         responses: {
             /** @description Invited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelLeaseImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+                leaseId: components["parameters"]["LeaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why the import was wrong (shown in the event log). */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled */
             200: {
                 headers: {
                     [name: string]: unknown;

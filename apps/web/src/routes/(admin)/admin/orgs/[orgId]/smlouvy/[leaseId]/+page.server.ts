@@ -3,6 +3,7 @@ import { errorMessage } from '#lib/errors.js';
 import { leaseFromForm } from '#lib/leasing.js';
 import { payWithRevolut, revolutState } from '#lib/server/billing.js';
 import {
+	cancelLeaseImport,
 	giveLandlordNotice,
 	inviteLeaseParty,
 	loadLease,
@@ -52,6 +53,8 @@ export const actions: Actions = {
 		uploadContractScan(locals.api, params.orgId, params.leaseId, await request.formData()),
 	invite: async ({ request, params, locals }) =>
 		inviteLeaseParty(locals.api, params.orgId, params.leaseId, await request.formData()),
+	cancelImport: async ({ request, params, locals }) =>
+		cancelLeaseImport(locals.api, params.orgId, params.leaseId, await request.formData()),
 	notice: async ({ request, params, locals }) =>
 		giveLandlordNotice(locals.api, params.leaseId, await request.formData()),
 	settle: async ({ params, locals }) => {

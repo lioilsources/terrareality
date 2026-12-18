@@ -404,6 +404,137 @@ func (s *Service) importLease(ctx context.Context, q *db.Queries, tx pgx.Tx, jur
 }
 
 // ---------------------------------------------------------------------------
+// Cancelling a wrong import.
+
+// MaxCancelReason limits the reason of a cancelled import.
+const MaxCancelReason = 500
+
+var errHasPayments = apperr.Conflict("lease_has_payments",
+	"payments were recorded on this lease; it cannot be cancelled, end it with a notice instead")
+
+// ImportCancellable reports whether a lease is a running import; together
+// with no recorded payment it can be cancelled (CancelImport).
+func ImportCancellable(l db.Lease) bool {
+	return l.Origin == OriginImported && Running(l.State)
+}
+
+// CancelImport cancels a wrongly imported lease so that it can be imported
+// again: the cutover, the variable symbol and the terms of an import cannot
+// be edited. Only a running imported lease without any recorded payment can
+// be cancelled. Its open obligations are cancelled, every ledger posting is
+// mirrored (the ledger is append-only), payment suggestions pointing at it
+// are unmatched again, the risk score is dropped and the variable symbol is
+// free for the next import. The event log and the audit log keep who did it
+// and why; nobody is notified (tenants of an import that was a mistake
+// should not hear about it).
+func (s *Service) CancelImport(ctx context.Context, p *auth.Principal, orgID, leaseID uuid.UUID, reason string) error {
+	a, err := s.access(ctx, p, leaseID)
+	if err != nil {
+		return err
+	}
+	if !a.Landlord || a.Lease.OrgID != orgID {
+		return errNotFound
+	}
+	return s.system(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		_, err := s.cancelImport(ctx, q, a.Lease, &p.UserID, reason, "api")
+		return err
+	})
+}
+
+// CancelImportBatch cancels imported leases of an organization in one
+// system transaction (terractl leases cancel-import): all or nothing. The
+// event and the audit record name no user actor and say the operator did it.
+func (s *Service) CancelImportBatch(ctx context.Context, orgID uuid.UUID, leaseIDs []uuid.UUID, reason string, dryRun bool) ([]db.Lease, error) {
+	var out []db.Lease
+	err := s.system(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		for _, id := range leaseIDs {
+			l, err := q.GetLease(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && l.OrgID != orgID) {
+				return fmt.Errorf("lease %s: %w", id, errNotFound)
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := s.cancelImport(ctx, q, l, nil, reason, "terractl"); err != nil {
+				return fmt.Errorf("lease %d (%s %s): %w", l.Code, l.PropertyAddress, l.UnitLabel, err)
+			}
+			out = append(out, l)
+		}
+		if dryRun {
+			return errDryRun
+		}
+		return nil
+	})
+	if errors.Is(err, errDryRun) {
+		err = nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// cancelImport cancels one imported lease in the caller's system
+// transaction and returns how many obligations it cancelled. The lease row
+// is locked first, so a payment booked concurrently (applyPayment locks the
+// lease too) is either seen here or finds no open share afterwards.
+func (s *Service) cancelImport(ctx context.Context, q *db.Queries, l db.Lease, actor *uuid.UUID, reason, source string) (int64, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > MaxCancelReason {
+		return 0, invalid("cancel_reason_required", fmt.Sprintf("say why the import is cancelled (at most %d characters)", MaxCancelReason))
+	}
+	if _, err := q.LockLease(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	l, err := q.GetLease(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if l.Origin != OriginImported {
+		return 0, apperr.Conflict("lease_not_imported", "only a lease imported from a paper contract can be cancelled this way")
+	}
+	if !Running(l.State) {
+		return 0, apperr.Conflict("lease_not_active", "only a running lease can be cancelled")
+	}
+	paid, err := q.LeasePaidTotal(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if paid != 0 {
+		return 0, errHasPayments
+	}
+	n, err := q.CancelImportedLease(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		return 0, apperr.Conflict("lease_not_active", "only a running lease can be cancelled")
+	}
+	obligations, err := q.CancelLeaseObligations(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := q.ReverseLeaseLedger(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	released, err := q.ReleaseLeaseTransactions(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if err := q.ClearLeaseRisk(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	data := map[string]any{"reason": reason, "source": source, "variable_symbol": VariableSymbol(l),
+		"obligations_cancelled": obligations, "transactions_released": released}
+	if _, err := appendEvent(ctx, q, l, "import_cancelled", actor, data); err != nil {
+		return 0, err
+	}
+	return obligations, audit.Record(ctx, q, audit.Event{OrgID: &l.OrgID, Entity: "lease", EntityID: &l.ID,
+		Action: "lease.cancel_import", ActorID: actor, Diff: map[string]any{"reason": reason, "source": source,
+			"variable_symbol": VariableSymbol(l), "obligations_cancelled": obligations}})
+}
+
+// ---------------------------------------------------------------------------
 // Inviting tenants of an imported lease.
 
 // InviteParty invites a tenant-side party of an imported lease to the

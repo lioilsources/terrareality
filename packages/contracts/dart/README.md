@@ -164,6 +164,7 @@ Class | Method | HTTP request | Description
 *CatalogApi* | [**updateMedia**](doc//CatalogApi.md#updatemedia) | **PATCH** /v1/orgs/{orgId}/media/{mediaId} | Change order and caption
 *JurisdictionsApi* | [**getJurisdiction**](doc//JurisdictionsApi.md#getjurisdiction) | **GET** /v1/jurisdictions/{code} | One jurisdiction
 *JurisdictionsApi* | [**listJurisdictions**](doc//JurisdictionsApi.md#listjurisdictions) | **GET** /v1/jurisdictions | Active jurisdictions and their rules
+*LeasingApi* | [**cancelLeaseImport**](doc//LeasingApi.md#cancelleaseimport) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/cancel-import | Cancel a wrongly imported lease without payments (to import it again with the right data)
 *LeasingApi* | [**completeContractScanUpload**](doc//LeasingApi.md#completecontractscanupload) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/contract-scan/complete | Check the uploaded scan and attach it as the lease's contract scan
 *LeasingApi* | [**confirmLeaseSettlement**](doc//LeasingApi.md#confirmleasesettlement) | **POST** /v1/leases/{leaseId}/settlement | Confirm the deposit settlement after the lease ended (all parties settle the lease)
 *LeasingApi* | [**connectBank**](doc//LeasingApi.md#connectbank) | **POST** /v1/orgs/{orgId}/bank/connections | Link the landlord's account (open banking AIS, read only)
@@ -312,6 +313,7 @@ Class | Method | HTTP request | Description
  - [BankOverview](doc//BankOverview.md)
  - [BankTransaction](doc//BankTransaction.md)
  - [BookViewingRequest](doc//BookViewingRequest.md)
+ - [CancelLeaseImportRequest](doc//CancelLeaseImportRequest.md)
  - [ChangeListingStatusRequest](doc//ChangeListingStatusRequest.md)
  - [ChangePasswordRequest](doc//ChangePasswordRequest.md)
  - [ChatRequest](doc//ChatRequest.md)

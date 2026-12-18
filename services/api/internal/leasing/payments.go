@@ -30,6 +30,7 @@ type Detail struct {
 	Documents  []db.LeaseDocument
 	Signatures []db.ListSignaturesRow
 	Debt       []db.DebtByPartyRow
+	Paid       int64 // everything recorded as paid on the lease's shares
 }
 
 // Get returns a lease the caller can see.
@@ -53,7 +54,10 @@ func (s *Service) Get(ctx context.Context, p *auth.Principal, id uuid.UUID) (Det
 			}
 		}
 		today := s.now()
-		d.Debt, err = q.DebtByParty(ctx, db.DebtByPartyParams{AsOf: date(&today), LeaseID: id})
+		if d.Debt, err = q.DebtByParty(ctx, db.DebtByPartyParams{AsOf: date(&today), LeaseID: id}); err != nil {
+			return err
+		}
+		d.Paid, err = q.LeasePaidTotal(ctx, id)
 		return err
 	})
 	return d, err

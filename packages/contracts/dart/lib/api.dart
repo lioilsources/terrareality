@@ -78,6 +78,7 @@ part 'model/bank_link.dart';
 part 'model/bank_overview.dart';
 part 'model/bank_transaction.dart';
 part 'model/book_viewing_request.dart';
+part 'model/cancel_lease_import_request.dart';
 part 'model/change_listing_status_request.dart';
 part 'model/change_password_request.dart';
 part 'model/chat_request.dart';
