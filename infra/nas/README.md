@@ -134,7 +134,9 @@ Slow build on JODA: build the images elsewhere instead (the Dockerfiles cross-co
 
 For the pilot the stack runs without AI suggestions: `LLM_BASE_URL=` empty or
 `FEATURE_FLAGS=-ai.attributes,-ai.text,-ai.vision,-ai.moderation,-ai.applications` (the example
-has it). Flags can also be switched in the backoffice, which wins over the env value.
+has it). The lease risk score is behind the flag `portfolio.risk`, which is off outside dev:
+nothing is computed, stored or shown until `FEATURE_FLAGS=portfolio.risk` or the backoffice
+switches it on. Flags switched in the backoffice win over the env value.
 
 ## Behind a Cloudflare Tunnel (no open ports)
 
