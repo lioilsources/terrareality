@@ -120,15 +120,11 @@ func (t *Tally) Missing() []string {
 	return out
 }
 
-// Settle makes a bulk import searchable. New rows sit in the pending list of
-// the trigram index until a vacuum moves them, and every autocomplete query
-// scans that list: after the whole register that is tens of seconds a query.
-// Settle empties the list and refreshes the planner statistics; it needs the
-// owner of the table.
+// Settle refreshes the planner statistics of the register after a bulk
+// import, without waiting for autovacuum; it needs the owner of the table.
+// The pending list of the trigram index needs no care: it is bounded by
+// gin_pending_list_limit and made no measurable difference to a query.
 func Settle(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, "SELECT gin_clean_pending_list('ruian_places_search'::regclass)"); err != nil {
-		return err
-	}
 	_, err := pool.Exec(ctx, "ANALYZE ruian_places")
 	return err
 }

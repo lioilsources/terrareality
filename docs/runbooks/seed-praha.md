@@ -52,11 +52,9 @@ during the runs:
 | Karlovarský kraj      | 70 553         | 134            | 52 s   | 31 MB                       |
 | whole register (`cz`) | 3 023 987      | 6 256          | 54 min | 899 MB                      |
 
-The import runs in batches of 5 000 and ends by settling the search index: the rows of a bulk import sit in
-the pending list of the trigram index and every autocomplete query scans that list (16–74 s a query on the
-whole register) until it is emptied (0.25–0.4 s afterwards, with the pages in memory). The command needs the
-owner of the table for that; when it lacks the rights it says so and `VACUUM (ANALYZE) ruian_places` run by the
-owner does the same.
+The import runs in batches of 5 000 and ends by refreshing the planner statistics of the table (`ANALYZE`).
+That needs the owner of the table; run by another role the command prints a note and autovacuum does the same
+within minutes.
 
 On that box import only the regions that are needed, outside working hours. The whole register does not fit
 into the memory the database has there, and a query that has to read from the disks is slow. Autocomplete
@@ -68,7 +66,9 @@ measured with the box otherwise idle (load average 5):
 | whole register (`cz`) | 4.7–64 s                     | 0.17–0.42 s       |
 
 A common street name is the worst case: "Školní 10" has 108 candidate rows in the launch region and 8 144 in
-the whole register.
+the whole register. Right after the import of the whole register the first queries took 16–74 s for the same
+reason: nothing of the index was in memory yet. The pending list of the trigram index is not the cause (with
+and without it a cached query took the same 0.2–0.5 s).
 
 ## 2. Boundaries (administrative units)
 
