@@ -33,6 +33,12 @@ type Service struct {
 	Now    func() time.Time // tests
 }
 
+// RiskOn reports whether the lease risk score is switched on (FlagRisk, the
+// scorer's switch). Off: nothing of it is returned.
+func (s *Service) RiskOn(ctx context.Context) bool { return s.Scorer.On(ctx) }
+
+var errRiskDisabled = apperr.Conflict("risk_disabled", "the risk score is switched off")
+
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -142,6 +148,7 @@ func initials(names string) string {
 // rows loads the rent roll (q runs as the user).
 func (s *Service) rows(ctx context.Context, q *db.Queries, orgID uuid.UUID, role string) ([]Row, error) {
 	day := today(s.now())
+	risk := s.RiskOn(ctx)
 	leases, err := q.RentRollLeases(ctx, db.RentRollLeasesParams{OrgID: orgID, AsOf: pgDate(day)})
 	if err != nil {
 		return nil, err
@@ -154,10 +161,13 @@ func (s *Service) rows(ctx context.Context, q *db.Queries, orgID uuid.UUID, role
 			Unit: l.UnitLabel, Tenants: l.TenantNames, Rent: l.RentAmount, Services: l.ServicesAmount, Currency: l.Currency,
 			DueDay: int(l.DueDay), StartsOn: dateOf(l.StartsOn), EndsOn: dateOf(l.EndsOn), NoticeOn: dateOf(l.NoticeOn),
 			Deposit: l.DepositAmount, DepositPaid: l.DepositPaid, Billed: l.Billed, Paid: l.Paid, Debt: l.Billed - l.Paid,
-			RiskBand: l.RiskBand, Groups: l.GroupIds, Lat: l.Lat, Lng: l.Lng}
-		if l.RiskScore >= 0 {
-			v := int(l.RiskScore)
-			r.RiskScore = &v
+			Groups: l.GroupIds, Lat: l.Lat, Lng: l.Lng}
+		if risk { // off: a score stored earlier is not shown either
+			r.RiskBand = l.RiskBand
+			if l.RiskScore >= 0 {
+				v := int(l.RiskScore)
+				r.RiskScore = &v
+			}
 		}
 		if l.LastEscalation.Year() > 1970 {
 			t := l.LastEscalation
@@ -445,7 +455,7 @@ func (s *Service) Dashboard(ctx context.Context, p *auth.Principal, orgID uuid.U
 			}
 		}
 	}
-	if !filtered {
+	if !filtered && s.RiskOn(ctx) {
 		for _, t := range trend {
 			if pt := byPeriod[t.Period]; pt != nil {
 				v := int(t.Weighted)
@@ -527,6 +537,7 @@ type LeaseRisk struct {
 // tenant side (ADR 0010).
 func (s *Service) LeaseRisk(ctx context.Context, p *auth.Principal, leaseID uuid.UUID) (LeaseRisk, error) {
 	var out LeaseRisk
+	on := s.RiskOn(ctx)
 	err := s.asUser(ctx, p, func(q *db.Queries) error {
 		l, err := q.GetLease(ctx, leaseID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -537,6 +548,9 @@ func (s *Service) LeaseRisk(ctx context.Context, p *auth.Principal, leaseID uuid
 		}
 		if _, err := org.Access(ctx, q, p.UserID, l.OrgID, org.PermPortfolioRead); err == nil {
 			out.Landlord = true
+		}
+		if !on { // after the access check: the answer does not depend on who asks
+			return apperr.NotFound("risk_disabled", "the risk score is switched off")
 		}
 		r, err := q.GetLeaseRisk(ctx, leaseID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -817,6 +831,9 @@ func (s *Service) Weights(ctx context.Context, p *auth.Principal, orgID uuid.UUI
 
 // SetWeights stores the weights and rescores the organization's leases.
 func (s *Service) SetWeights(ctx context.Context, p *auth.Principal, orgID uuid.UUID, w map[string]int) error {
+	if !s.RiskOn(ctx) {
+		return errRiskDisabled
+	}
 	total := 0
 	clean := map[string]int{}
 	for k, v := range w {

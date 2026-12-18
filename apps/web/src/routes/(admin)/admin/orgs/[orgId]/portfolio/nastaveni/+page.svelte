@@ -221,7 +221,7 @@
 			{/if}
 		</Card>
 
-		{#if data.weights}
+		{#if data.weights?.enabled}
 			<Card title={m.pf_weights()} testid="pf-weights">
 				<p class="mb-4 text-sm text-[var(--muted)]">{m.pf_weights_hint()}</p>
 				<form method="POST" action="?/saveWeights" use:enhance={keep} class="grid gap-3">

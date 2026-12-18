@@ -14,6 +14,7 @@ class PortfolioDashboard {
   /// Returns a new [PortfolioDashboard] instance.
   PortfolioDashboard({
     required this.role,
+    this.riskEnabled,
     required this.currency,
     required this.leases,
     required this.vacant,
@@ -31,6 +32,15 @@ class PortfolioDashboard {
   });
 
   Role role;
+
+  /// Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). When off no score is computed, stored or returned: `weighted_risk`, `band` and `high_risk` items are absent.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? riskEnabled;
 
   String currency;
 
@@ -76,6 +86,7 @@ class PortfolioDashboard {
   @override
   bool operator ==(Object other) => identical(this, other) || other is PortfolioDashboard &&
     other.role == role &&
+    other.riskEnabled == riskEnabled &&
     other.currency == currency &&
     other.leases == leases &&
     other.vacant == vacant &&
@@ -95,6 +106,7 @@ class PortfolioDashboard {
   int get hashCode =>
     // ignore: unnecessary_parenthesis
     (role.hashCode) +
+    (riskEnabled == null ? 0 : riskEnabled!.hashCode) +
     (currency.hashCode) +
     (leases.hashCode) +
     (vacant.hashCode) +
@@ -111,11 +123,16 @@ class PortfolioDashboard {
     (trend.hashCode);
 
   @override
-  String toString() => 'PortfolioDashboard[role=$role, currency=$currency, leases=$leases, vacant=$vacant, monthly=$monthly, debt=$debt, weightedRisk=$weightedRisk, band=$band, period=$period, expected=$expected, received=$received, cities=$cities, concentration=$concentration, attention=$attention, trend=$trend]';
+  String toString() => 'PortfolioDashboard[role=$role, riskEnabled=$riskEnabled, currency=$currency, leases=$leases, vacant=$vacant, monthly=$monthly, debt=$debt, weightedRisk=$weightedRisk, band=$band, period=$period, expected=$expected, received=$received, cities=$cities, concentration=$concentration, attention=$attention, trend=$trend]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
       json[r'role'] = this.role;
+    if (this.riskEnabled != null) {
+      json[r'risk_enabled'] = this.riskEnabled;
+    } else {
+      json[r'risk_enabled'] = null;
+    }
       json[r'currency'] = this.currency;
       json[r'leases'] = this.leases;
       json[r'vacant'] = this.vacant;
@@ -161,6 +178,7 @@ class PortfolioDashboard {
 
       return PortfolioDashboard(
         role: Role.fromJson(json[r'role'])!,
+        riskEnabled: mapValueOfType<bool>(json, r'risk_enabled'),
         currency: mapValueOfType<String>(json, r'currency')!,
         leases: mapValueOfType<int>(json, r'leases')!,
         vacant: mapValueOfType<int>(json, r'vacant')!,
