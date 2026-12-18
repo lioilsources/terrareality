@@ -3,8 +3,10 @@
 # to this file on JODA. Each profile has its own domains, tunnel, TERRA_DB_DIR/TERRA_POOL_DIR and
 # site build (SITE_DIST). Only Caddy is exposed publicly, either on ports 80/443 or
 # (docker-compose.tunnel.yml) only through a Cloudflare Tunnel; two stacks on one box need the
-# tunnel. Hetzner (infra/hetzner) stays the layout for a later hosted production.
-# Usage: README.md. Sized for a small box: every service has a memory limit.
+# tunnel. prod adds docker-compose.prod.yml (Temporal on PostgreSQL, ClamAV, its own network
+# range). Hetzner (infra/hetzner) stays the layout for a later hosted production.
+# Usage: README.md. Sized for a small box (2 cores, 16 GB): every service has a memory limit and
+# rotated logs.
 name: terra-staging
 
 x-logging: &logging
@@ -26,6 +28,8 @@ x-api-env: &api-env
   PUSH_PROVIDER: ${PUSH_PROVIDER:-log}
   VISION_URL: http://vision:8001
   LLM_BASE_URL: ${LLM_BASE_URL:-}
+  # Comma list, "-name" switches a flag off (the backoffice overrides it): README "Pilot".
+  FEATURE_FLAGS: ${FEATURE_FLAGS:-}
   TRUSTED_PROXIES: 172.16.0.0/12
   CORS_ORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN},https://${SITE_DOMAIN:?set SITE_DOMAIN}
   APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY}
@@ -87,7 +91,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: terra
       TERRA_API_DB_PASSWORD: ${TERRA_API_DB_PASSWORD}
-    # Small-box tuning (4 GB RAM shared with other services).
+    # Small-box tuning for qa; prod raises it in docker-compose.prod.yml.
     command: ["postgres", "-c", "shared_buffers=128MB", "-c", "effective_cache_size=512MB",
               "-c", "work_mem=8MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=60"]
     volumes:
@@ -112,6 +116,7 @@ services:
       MIGRATE_DATABASE_URL: postgres://terra:${POSTGRES_PASSWORD}@db:5432/terra?sslmode=disable
     depends_on:
       db: { condition: service_healthy }
+    mem_limit: 256m
     logging: *logging
     restart: "no"
 
@@ -206,7 +211,7 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
     volumes: ["${TERRA_POOL_DIR:-./data}/media:/data"]
-    mem_limit: 256m
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
 
@@ -234,27 +239,41 @@ services:
     restart: unless-stopped
 
   backup:
-    # Daily logical dump (custom format) next to the media on the big disk, kept BACKUP_KEEP_DAYS.
-    # Staging has no pgBackRest; restore: README.md "Backups".
+    # Daily logical dump (custom format) of every database in BACKUP_DATABASES next to the media
+    # on the big disk, kept BACKUP_KEEP_DAYS. A database that failed is retried alone after five
+    # minutes. No pgBackRest here; restore: README.md "Backups".
     image: terra/postgres:${TERRA_TAG:-staging}
     build: ../dev/postgres
     user: "${BACKUP_UID:-1000}:${BACKUP_UID:-1000}"
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
+        todo="$${BACKUP_DATABASES}"
         while true; do
-          f="/backups/terra-$$(date -u +%Y%m%dT%H%M%SZ).dump"
-          if pg_dump -h db -U terra -d terra -Fc -f "$$f.part"; then
-            mv "$$f.part" "$$f" && chmod 600 "$$f" && echo "backup ok $$f $$(du -h "$$f" | cut -f1)"
-            find /backups -name 'terra-*.dump' -mtime +$${BACKUP_KEEP_DAYS} -delete
+          ts=$$(date -u +%Y%m%dT%H%M%SZ)
+          failed=""
+          for d in $$todo; do
+            f="/backups/$$d-$$ts.dump"
+            if pg_dump -h db -U terra -d "$$d" -Fc -f "$$f.part"; then
+              mv "$$f.part" "$$f" && chmod 600 "$$f" && echo "backup ok $$f $$(du -h "$$f" | cut -f1)"
+              find /backups -name "$$d-*.dump" -mtime +$${BACKUP_KEEP_DAYS} -delete
+            else
+              rm -f "$$f.part"; failed="$$failed $$d"
+            fi
+          done
+          if [ -z "$$failed" ]; then
+            todo="$${BACKUP_DATABASES}"
             sleep $${BACKUP_INTERVAL_SECONDS}
           else
-            rm -f "$$f.part"; echo "backup FAILED, retrying in 5 minutes" >&2
+            todo="$$failed"
+            echo "backup FAILED for$$failed, retrying in 5 minutes" >&2
             sleep 300
           fi
         done
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Space-separated; prod adds the Temporal databases (docker-compose.prod.yml).
+      BACKUP_DATABASES: terra
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
     volumes: ["${TERRA_POOL_DIR:-./data}/backups:/backups"]
