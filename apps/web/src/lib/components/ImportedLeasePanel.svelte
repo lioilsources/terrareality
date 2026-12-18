@@ -142,14 +142,15 @@
 							required
 							maxlength="500"
 							rows="2"
-							class={field}
-						></textarea></label
+							class={field}></textarea></label
 					>
 					<label class="flex items-start gap-2">
 						<input type="checkbox" name="confirm" required class="mt-0.5" />
 						<span>{m.lease_cancel_import_confirm()}</span>
 					</label>
-					<div><Button type="submit" variant="danger">{m.lease_cancel_import_submit()}</Button></div>
+					<div>
+						<Button type="submit" variant="danger">{m.lease_cancel_import_submit()}</Button>
+					</div>
 				</form>
 			{/if}
 		</div>
