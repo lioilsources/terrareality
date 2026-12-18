@@ -7,7 +7,7 @@
 //	terractl admin import <file>    import administrative units (GeoJSON, see infra/README-geo.md)
 //	terractl seed-search <n>        ensure n synthetic published listings (APP_ENV=dev|test only)
 //	terractl reindex                rebuild the search index from approved versions
-//	terractl import-ruian --region praha [--file f | --url u|official] [--boundaries g.geojson]
+//	terractl import-ruian --region praha|cz|kraj:<k> [--file f | --url u|official] [--boundaries g.geojson]
 //	                                import a launch region's addresses (+ boundaries), offline sample by default
 //	terractl onboard-owner --email e --name n [--org o] | --csv f [--dry-run]
 //	                                create invited pilot owner organizations (magic-link invitation e-mail)
@@ -171,7 +171,7 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases cancel-import --org <org> (--lease <ref>[,...] | --all) --reason <text> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | bank import --org <org> --account <iban-or-id> --csv <file> [--dry-run] | bank synth --org <org> [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
+	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha|cz|kraj:<k> [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases cancel-import --org <org> (--lease <ref>[,...] | --all) --reason <text> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | bank import --org <org> --account <iban-or-id> --csv <file> [--dry-run] | bank synth --org <org> [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
 }
 
 func seedUser(ctx context.Context, pool *pgxpool.Pool, email, name string, staff bool) error {

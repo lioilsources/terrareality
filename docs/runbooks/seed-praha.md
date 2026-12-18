@@ -23,11 +23,24 @@ at https://vdp.cuzk.cz/ (Výměnný formát RÚIAN → CSV → Adresní místa).
     # or from a file downloaded beforehand (ZIP or a single CSV)
     terractl import-ruian --region praha --file ~/Downloads/20260930_OB_ADR_csv.zip
 
-The region filter keeps the municipalities listed in `services/api/internal/ruian/region.go` (Praha 554782,
-Říčany, Brandýs n. L.-St. Boleslav, Úvaly, Čelákovice, Jesenice, Černošice, Roztoky, Hostivice, Rudná,
+The region filter of `praha` keeps the municipalities listed in `ol1n_platform_kit/ruian/region.go` (Praha
+554782, Říčany, Brandýs n. L.-St. Boleslav, Úvaly, Čelákovice, Jesenice, Černošice, Roztoky, Hostivice, Rudná,
 Beroun, Kladno, Mělník). ZIP entries of other municipalities are skipped without reading. The command prints
 a warning listing municipalities with no rows: if one appears after a real import, its code in `region.go`
 is wrong; fix it from the RÚIAN register of municipalities. Re-running is safe (upsert by address code).
+
+Outside the launch region (`services/api/internal/ruian/region.go`):
+
+    # the whole register: every municipality of the Czech Republic
+    terractl import-ruian --region cz --url official
+
+    # one kraj, by the code, slug or name of its administrative unit
+    terractl import-ruian --region "kraj:Středočeský kraj" --file <addresses.zip>
+
+A kraj is read from the administrative units in the database (section 2): its municipalities are the
+level-2 units below it, so import the boundaries first. With boundaries from `scripts/ruian-boundaries.sh`
+the codes are `K` + the VÚSC code (`kraj:K27`). The command ends with the time taken and the size of the
+register (`ruian_places` with indexes) and of the database.
 
 Expected size: roughly 100 000 address points for Praha alone; the import runs in batches of 5 000.
 

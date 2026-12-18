@@ -29,28 +29,31 @@ import (
 
 // importRuian implements
 //
-//	terractl import-ruian --region praha [--file path.csv|.zip | --url URL|official] [--boundaries units.geojson]
+//	terractl import-ruian --region praha|cz|kraj:<code, slug or name> [--file path.csv|.zip | --url URL|official] [--boundaries units.geojson]
 //
-// Without --file/--url it loads the embedded offline sample of the region.
+// Regions: a built-in launch region (praha), the whole register (cz) or one
+// kraj of the administrative units already imported (ruian.Resolve). Without
+// --file/--url it loads the embedded offline sample of a built-in region.
+// It ends with the time taken and the size of the register in the database.
 // Boundaries come from --boundaries (GeoJSON, see search.ImportGeoJSON); in
 // dev/test without it, approximate polygons are derived from the addresses.
 func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("import-ruian", flag.ContinueOnError)
-	region := fs.String("region", "", "launch region (praha)")
+	region := fs.String("region", "", "praha, cz (the whole register) or kraj:<code, slug or name> (needs imported boundaries)")
 	file := fs.String("file", "", "RÚIAN address CSV or ZIP of CSVs")
 	url := fs.String("url", "", `download URL of the RÚIAN export, or "official" for the latest ČÚZK export`)
 	boundaries := fs.String("boundaries", "", "GeoJSON of administrative units (municipalities, districts, city parts)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	r, ok := ruian.Regions[*region]
-	if !ok {
-		return fmt.Errorf("unknown region %q (known: praha)", *region)
-	}
 	if *file != "" && *url != "" {
 		return errors.New("use either --file or --url")
 	}
 	if err := platformdb.Migrate(ctx, pool); err != nil {
+		return err
+	}
+	r, err := ruian.Resolve(ctx, db.New(pool), *region)
+	if err != nil {
 		return err
 	}
 	if *url == "official" {
@@ -65,21 +68,33 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 		defer os.Remove(path)
 		*file = path
 	}
-	counter := ruian.NewCounter(r)
+	tally := ruian.NewTally(r)
+	start := time.Now()
 	var n int64
-	var err error
-	if *file != "" {
-		n, err = ruian.ImportFileFiltered(ctx, pool, *file, counter.Keep)
-	} else {
+	switch {
+	case *file != "":
+		n, err = ruian.ImportFileFiltered(ctx, pool, *file, tally.Keep)
+	case r.Sample == nil:
+		return fmt.Errorf("%s has no embedded sample: pass --file or --url", r.Name)
+	default:
 		fmt.Fprintln(out, "no --file/--url: importing the embedded offline sample")
-		n, err = ruian.ImportRegionSample(ctx, pool, r, counter.Keep)
+		n, err = ruian.ImportRegionSample(ctx, pool, r, tally.Keep)
 	}
-	fmt.Fprintf(out, "%s: imported %d address points\n", r.Name, n)
+	fmt.Fprintf(out, "%s: imported %d address points of %d municipalities in %s\n", r.Name, n, tally.Municipalities(),
+		time.Since(start).Round(time.Second))
 	if err != nil {
 		return err
 	}
-	if missing := counter.Missing(); len(missing) > 0 {
-		fmt.Fprintf(out, "warning: no addresses for %s\n", strings.Join(missing, ", "))
+	if missing := tally.Missing(); len(missing) > 0 {
+		shown := missing
+		if len(shown) > 20 {
+			shown = shown[:20]
+		}
+		fmt.Fprintf(out, "warning: no addresses for %d municipalities: %s\n", len(missing), strings.Join(shown, ", "))
+	}
+	if size, err := db.New(pool).RuianStorage(ctx); err == nil {
+		fmt.Fprintf(out, "register: %d address points of %d municipalities, %d MB with indexes; database %d MB\n",
+			size.Places, size.Municipalities, size.TableBytes>>20, size.DatabaseBytes>>20)
 	}
 	switch {
 	case *boundaries != "":
@@ -88,8 +103,9 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 			return err
 		}
 		defer f.Close()
+		start := time.Now()
 		units, err := search.ImportGeoJSON(ctx, pool, f)
-		fmt.Fprintf(out, "imported %d administrative units\n", units)
+		fmt.Fprintf(out, "imported %d administrative units in %s\n", units, time.Since(start).Round(time.Second))
 		return err
 	case cfg.Env == "dev" || cfg.Env == "test":
 		units, err := search.SeedFromRuian(ctx, pool)
