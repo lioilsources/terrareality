@@ -539,8 +539,92 @@ func (s *Server) ConfirmLeaseSettlement(ctx context.Context, r gen.ConfirmLeaseS
 }
 
 func bankConnDTO(c db.BankConnection) gen.BankConnection {
-	return gen.BankConnection{Id: c.ID, Provider: gen.BankConnectionProvider(c.Provider), Status: gen.BankConnectionStatus(c.Status),
+	out := gen.BankConnection{Id: c.ID, Provider: gen.BankConnectionProvider(c.Provider), Status: gen.BankConnectionStatus(c.Status),
 		Iban: leasing.FormatIBAN(c.Iban), LastSyncedAt: c.LastSyncedAt, CreatedAt: c.CreatedAt}
+	if m := leasing.SavedStatementMapping(c); m != nil {
+		dto := statementMappingDTO(*m)
+		out.ImportMapping = &dto
+	}
+	return out
+}
+
+// statementMappingDTO and statementMapping convert between the contract's
+// mapping and the service's: the same fields under the same JSON names.
+func statementMappingDTO(m leasing.StatementMapping) gen.BankStatementMapping {
+	var out gen.BankStatementMapping
+	if raw, err := json.Marshal(m); err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+func statementMapping(m *gen.BankStatementMapping) *leasing.StatementMapping {
+	if m == nil {
+		return nil
+	}
+	var out leasing.StatementMapping
+	if raw, err := json.Marshal(m); err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return &out
+}
+
+// AddBankAccount implements POST /v1/orgs/{orgId}/bank/accounts.
+func (s *Server) AddBankAccount(ctx context.Context, r gen.AddBankAccountRequestObject) (gen.AddBankAccountResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := s.Leases.AddBankAccount(ctx, p, r.OrgId, r.Body.Iban)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddBankAccount201JSONResponse(bankConnDTO(conn)), nil
+}
+
+// ImportBankStatement implements POST /v1/orgs/{orgId}/bank/connections/{connectionId}/statements.
+func (s *Server) ImportBankStatement(ctx context.Context, r gen.ImportBankStatementRequestObject) (gen.ImportBankStatementResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o := leasing.StatementOptions{Mapping: statementMapping(r.Body.Mapping)}
+	if r.Body.SaveMapping != nil {
+		o.SaveMapping = *r.Body.SaveMapping
+	}
+	if r.Body.DryRun != nil {
+		o.DryRun = *r.Body.DryRun
+	}
+	if r.Body.Filename != nil {
+		o.Filename = *r.Body.Filename
+	}
+	res, err := s.Leases.ImportStatement(ctx, p, r.OrgId, r.ConnectionId, r.Body.Content, o)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ImportBankStatement200JSONResponse{DryRun: res.DryRun, Stored: res.Stored, Encoding: res.Encoding, Columns: res.Columns,
+		Mapping: statementMappingDTO(res.Mapping), Total: res.Total, New: res.New, Duplicates: res.Duplicates, Matched: res.Matched,
+		Suggested: res.Suggested, Unmatched: res.Unmatched, Ignored: res.Ignored, Errors: []gen.BankStatementError{},
+		Rows: []gen.BankStatementRow{}, RowsTruncated: res.Truncated}
+	for _, e := range res.Errors {
+		out.Errors = append(out.Errors, gen.BankStatementError{Line: e.Line, Code: e.Code, Message: e.Message})
+	}
+	for _, row := range res.Rows {
+		t := row.Tx
+		dto := gen.BankStatementRow{Line: row.Line, BookedOn: openapi_types.Date{Time: t.BookedOn}, Amount: t.Amount, Currency: t.Currency,
+			VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol, CounterpartyName: t.CounterpartyName,
+			CounterpartyAccount: t.CounterpartyAccount, Message: t.Remittance, Status: gen.BankStatementRowStatus(row.Status)}
+		if row.Match != "" {
+			st := gen.BankStatementRowMatchStatus(row.Match)
+			dto.MatchStatus = &st
+		}
+		if row.Note != "" {
+			note := row.Note
+			dto.MatchNote = &note
+		}
+		out.Rows = append(out.Rows, dto)
+	}
+	return out, nil
 }
 
 // GetBankOverview implements GET /v1/orgs/{orgId}/bank.
@@ -568,6 +652,10 @@ func (s *Server) GetBankOverview(ctx context.Context, r gen.GetBankOverviewReque
 			Currency: t.Currency, VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol,
 			CounterpartyName: t.CounterpartyName, Remittance: t.Remittance,
 			MatchStatus: gen.BankTransactionMatchStatus(t.MatchStatus), ShareId: t.SplitID, MatchNote: t.MatchNote})
+		if t.ConstantSymbol != "" {
+			ks := t.ConstantSymbol
+			out.Transactions[len(out.Transactions)-1].ConstantSymbol = &ks
+		}
 	}
 	if int32(len(txns)) == lim {
 		out.TransactionsNextBefore = &txns[len(txns)-1].ID

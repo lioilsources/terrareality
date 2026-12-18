@@ -182,6 +182,8 @@ class ApiClient {
           return valueString == 'true' || valueString == '1';
         case 'DateTime':
           return value is DateTime ? value : DateTime.tryParse(value);
+        case 'AddBankAccountRequest':
+          return AddBankAccountRequest.fromJson(value);
         case 'AddressSuggestion':
           return AddressSuggestion.fromJson(value);
         case 'AdminUser':
@@ -250,6 +252,16 @@ class ApiClient {
           return BankLink.fromJson(value);
         case 'BankOverview':
           return BankOverview.fromJson(value);
+        case 'BankStatementError':
+          return BankStatementError.fromJson(value);
+        case 'BankStatementInput':
+          return BankStatementInput.fromJson(value);
+        case 'BankStatementMapping':
+          return BankStatementMapping.fromJson(value);
+        case 'BankStatementResult':
+          return BankStatementResult.fromJson(value);
+        case 'BankStatementRow':
+          return BankStatementRow.fromJson(value);
         case 'BankTransaction':
           return BankTransaction.fromJson(value);
         case 'BookViewingRequest':

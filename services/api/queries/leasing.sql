@@ -198,14 +198,46 @@ UPDATE bank_connections SET status = $2, account_id = $3, iban = $4 WHERE id = $
 UPDATE bank_connections SET last_synced_at = now() WHERE id = $1;
 
 -- name: LinkedBankConnections :many
-SELECT * FROM bank_connections WHERE status = 'linked' ORDER BY last_synced_at NULLS FIRST LIMIT 200;
+-- Connections the periodic sync reads; file accounts have no provider behind them.
+SELECT * FROM bank_connections WHERE status = 'linked' AND provider <> 'file' ORDER BY last_synced_at NULLS FIRST LIMIT 200;
+
+-- name: CreateFileBankAccount :one
+-- An account fed by statement files: linked at once. The same IBAN again
+-- returns the existing account.
+INSERT INTO bank_connections (org_id, provider, account_id, iban, status, created_by)
+VALUES ($1, 'file', sqlc.arg(iban)::text, sqlc.arg(iban)::text, 'linked', $2)
+ON CONFLICT (org_id, iban) WHERE provider = 'file' DO UPDATE SET status = 'linked'
+RETURNING *;
+
+-- name: OrgBankConnectionsByIBAN :many
+-- System context (terractl): the organization's linked accounts with this IBAN.
+SELECT * FROM bank_connections WHERE org_id = $1 AND iban = $2 AND status = 'linked' ORDER BY (provider = 'file') DESC, created_at;
+
+-- name: SetBankImportMapping :exec
+UPDATE bank_connections SET import_mapping = $2 WHERE id = $1;
+
+-- name: OrgRentSharesOfPeriod :many
+-- System context (terractl bank synth): the open shares of a month's rent of
+-- the organization's running leases.
+SELECT l.id AS lease_id, l.code, coalesce(l.variable_symbol, l.code::text)::text AS symbol, p.position, p.name,
+  (s.amount - s.paid_amount)::bigint AS open_amount, o.due_on
+FROM obligation_splits s
+JOIN payment_obligations o ON o.id = s.obligation_id
+JOIN leases l ON l.id = s.lease_id
+JOIN lease_parties p ON p.id = s.party_id
+WHERE l.org_id = sqlc.arg(org_id) AND l.state IN ('signed', 'active', 'notice_given')
+  AND o.kind = 'rent' AND o.period = sqlc.arg(period)::text AND o.status = 'open' AND s.paid_amount < s.amount
+ORDER BY l.code, p.position;
 
 -- name: InsertBankTransaction :one
 INSERT INTO bank_transactions (org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol,
-  specific_symbol, counterparty_name, counterparty_account, remittance)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  specific_symbol, counterparty_name, counterparty_account, remittance, constant_symbol)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (connection_id, external_id) DO NOTHING
 RETURNING *;
+
+-- name: BankTransactionByExternalID :one
+SELECT * FROM bank_transactions WHERE connection_id = $1 AND external_id = $2;
 
 -- name: ListBankTransactions :many
 SELECT t.* FROM bank_transactions t WHERE t.org_id = sqlc.arg(org_id)

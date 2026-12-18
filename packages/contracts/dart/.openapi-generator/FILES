@@ -1,5 +1,6 @@
 README.md
 analysis_options.yaml
+doc/AddBankAccountRequest.md
 doc/AddressSuggestion.md
 doc/AdminUser.md
 doc/AdminUserDetail.md
@@ -37,6 +38,11 @@ doc/BackofficeMetrics.md
 doc/BankConnection.md
 doc/BankLink.md
 doc/BankOverview.md
+doc/BankStatementError.md
+doc/BankStatementInput.md
+doc/BankStatementMapping.md
+doc/BankStatementResult.md
+doc/BankStatementRow.md
 doc/BankTransaction.md
 doc/BillingApi.md
 doc/BookViewingRequest.md
@@ -290,6 +296,7 @@ lib/auth/authentication.dart
 lib/auth/http_basic_auth.dart
 lib/auth/http_bearer_auth.dart
 lib/auth/oauth.dart
+lib/model/add_bank_account_request.dart
 lib/model/address_suggestion.dart
 lib/model/admin_user.dart
 lib/model/admin_user_detail.dart
@@ -324,6 +331,11 @@ lib/model/backoffice_metrics.dart
 lib/model/bank_connection.dart
 lib/model/bank_link.dart
 lib/model/bank_overview.dart
+lib/model/bank_statement_error.dart
+lib/model/bank_statement_input.dart
+lib/model/bank_statement_mapping.dart
+lib/model/bank_statement_result.dart
+lib/model/bank_statement_row.dart
 lib/model/bank_transaction.dart
 lib/model/book_viewing_request.dart
 lib/model/cancel_lease_import_request.dart

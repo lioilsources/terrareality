@@ -149,6 +149,7 @@ type BankConnection struct {
 	LastSyncedAt  *time.Time `json:"last_synced_at"`
 	CreatedBy     *uuid.UUID `json:"created_by"`
 	CreatedAt     time.Time  `json:"created_at"`
+	ImportMapping []byte     `json:"import_mapping"`
 }
 
 type BankTransaction struct {
@@ -168,6 +169,7 @@ type BankTransaction struct {
 	SplitID             *uuid.UUID  `json:"split_id"`
 	MatchNote           string      `json:"match_note"`
 	CreatedAt           time.Time   `json:"created_at"`
+	ConstantSymbol      string      `json:"constant_symbol"`
 }
 
 type Consent struct {

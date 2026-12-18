@@ -142,6 +142,66 @@ export const matchLabel: Record<string, Label> = {
 	ignored: m.match_ignored
 };
 
+/** Columns of a bank statement file the landlord can map (BankStatementMapping). */
+export const statementFields = [
+	'date',
+	'amount',
+	'currency',
+	'variable_symbol',
+	'specific_symbol',
+	'constant_symbol',
+	'counterparty_account',
+	'counterparty_bank_code',
+	'counterparty_name',
+	'message',
+	'transaction_id'
+] as const;
+export type StatementField = (typeof statementFields)[number];
+
+export const statementFieldLabel: Record<StatementField, Label> = {
+	date: m.bank_map_date,
+	amount: m.bank_map_amount,
+	currency: m.bank_map_currency,
+	variable_symbol: m.bank_map_variable_symbol,
+	specific_symbol: m.bank_map_specific_symbol,
+	constant_symbol: m.bank_map_constant_symbol,
+	counterparty_account: m.bank_map_counterparty_account,
+	counterparty_bank_code: m.bank_map_counterparty_bank_code,
+	counterparty_name: m.bank_map_counterparty_name,
+	message: m.bank_map_message,
+	transaction_id: m.bank_map_transaction_id
+};
+
+/** Problems of a statement file by the api's code (the api's own text otherwise). */
+export const statementErrorLabel: Record<string, Label> = {
+	statement_empty: m.bank_err_statement_empty,
+	statement_too_large: m.bank_err_statement_too_large,
+	statement_too_long: m.bank_err_statement_too_long,
+	statement_encoding: m.bank_err_statement_encoding,
+	mapping_required: m.bank_err_mapping_required,
+	mapping_mismatch: m.bank_err_mapping_mismatch,
+	invalid_date: m.bank_err_invalid_date,
+	invalid_amount: m.bank_err_invalid_amount,
+	invalid_currency: m.bank_err_invalid_currency,
+	duplicate_id: m.bank_err_duplicate_id,
+	row_unreadable: m.bank_err_row_unreadable
+};
+
+/**
+ * The mapping chosen in the statement form (fields `map_<name>`, sent with
+ * `map_use` once the landlord changed a column); undefined otherwise, and
+ * the api uses the account's saved mapping or recognizes the columns.
+ */
+export function statementMappingFromForm(f: FormData) {
+	if (f.get('map_use') !== 'on') return undefined;
+	const mapping: Partial<Record<StatementField, string>> = {};
+	for (const key of statementFields) {
+		const column = String(f.get(`map_${key}`) ?? '').trim();
+		if (column) mapping[key] = column;
+	}
+	return Object.keys(mapping).length ? mapping : undefined;
+}
+
 /** Builds the API body from the lease form. */
 export function leaseFromForm(f: FormData): LeaseInput {
 	const parties = JSON.parse(String(f.get('parties') || '[]')) as {
