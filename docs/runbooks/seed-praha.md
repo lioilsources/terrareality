@@ -99,7 +99,9 @@ variable_symbol, cutover_on, tenant_name, tenant_email, share_pct, opening_balan
 (decimals allowed), dates `YYYY-MM-DD` or `D.M.YYYY`, `deposit_held` ano/ne (yes/no, 1/0), `share_pct` empty
 for equal shares. Lease columns are taken from the first row of a lease; later rows may leave them empty
 but must not contradict it. An empty `template` means `byt_doba_neurcita` without `ends_on`, else
-`byt_doba_urcita`; one tenant is `tenant`, several are `co_tenant`. `tenant_email` is optional.
+`byt_doba_urcita`; one tenant is `tenant`, several are `co_tenant`. `tenant_email` is optional. An optional
+last column `language` (`cs` or `en`) sets the language of the messages to the tenants of that lease; files
+without it stay valid and the organization's language applies.
 
 Every row is checked first and all problems are printed with their line; nothing is written unless the
 whole file is valid, and then all leases are imported in one transaction (all or nothing). `--dry-run`
@@ -110,6 +112,13 @@ not contacted**: no e-mail or push reaches a tenant of an imported lease until t
 the lease page (`POST /v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite`) and they sign in with the
 invited address (Q-LEASE-5 in `docs/legal-questions.md`). The owner can attach a scan of the paper contract
 there (`contract-scan`). Keep the CSV out of the repository (personal data).
+
+**Language of the invitation.** A tenant without an account is written to in the language of the lease
+(`tenant_locale`: the `language` column, or the language the owner picks in the invitation form, "Jazyk
+pozvánky", which then stays with the lease), else in the organization's language for tenants ("Jazyk zpráv
+nájemníkům" in the organization's details, `PATCH /v1/orgs/{orgId}` `tenant_locale`, Czech by default).
+`LeaseDetail.tenant_locale` is the one that applies. Once the tenant has an account, messages follow the
+language of the account. Czech and English exist.
 
 **A wrong import** (rent, cutover, variable symbol, a tenant's share): an imported lease cannot be edited.
 As long as no payment was recorded on it, it is cancelled and imported again; the owner does it on the lease

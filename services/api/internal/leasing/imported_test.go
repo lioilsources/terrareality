@@ -308,3 +308,32 @@ func TestParseImportCSVReportsRows(t *testing.T) {
 		t.Fatal("missing columns accepted")
 	}
 }
+
+// The optional language column: the lease's language for its tenants; a
+// file without the column (every file written before it) stays valid.
+func TestParseImportCSVLanguage(t *testing.T) {
+	row := func(ref, name string, more ...string) string {
+		return strings.Join(append([]string{ref, "Dejvická 12, Praha 6", "", "", "", "2024-03-01", "", "18000", "", "", "ne", "5", "",
+			"CZ6508000000192000145399", "Jana", "", "", name, "", "", ""}, more...), ";") + "\n"
+	}
+	with := strings.Join(ImportColumns, ";") + ";" + ImportLanguageColumn + "\n"
+	leases, errs := ParseImportCSV(strings.NewReader(with+row("a", "John Smith", "EN")+row("b", "Petr Novák", "")+
+		row("c", "Eva Malá", "cs")), 3, ymd("2026-10-20"))
+	if len(errs) != 0 || len(leases) != 3 {
+		t.Fatalf("leases %d, errors %v", len(leases), errs)
+	}
+	for i, want := range []string{"en", "", "cs"} {
+		if got := leases[i].Input.TenantLocale; got != want {
+			t.Errorf("lease %s: language %q, want %q", leases[i].Ref, got, want)
+		}
+	}
+	if _, errs := ParseImportCSV(strings.NewReader(with+row("a", "Hans Meier", "de")), 3, ymd("2026-10-20")); len(errs) != 1 ||
+		errs[0].Line != 2 || !strings.Contains(errs[0].Err, "cs or en") {
+		t.Fatalf("an unknown language: %v", errs)
+	}
+	without := strings.Join(ImportColumns, ";") + "\n"
+	leases, errs = ParseImportCSV(strings.NewReader(without+row("a", "John Smith")), 3, ymd("2026-10-20"))
+	if len(errs) != 0 || len(leases) != 1 || leases[0].Input.TenantLocale != "" {
+		t.Fatalf("a file without the column: %+v %v", leases, errs)
+	}
+}

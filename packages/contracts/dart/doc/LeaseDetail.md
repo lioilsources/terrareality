@@ -19,6 +19,7 @@ Name | Type | Description | Notes
 **depositHeld** | **bool** | Imported lease: the landlord collected the deposit before the cutover (not scheduled). | 
 **contractScanUrl** | **String** | Imported lease: short-lived download link of the paper contract's scan. | [optional] 
 **importCancellable** | **bool** | Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport). | [optional] 
+**tenantLocale** | [**UserLocale**](UserLocale.md) |  | [optional] 
 **clauses** | **List<String>** |  | [default to const []]
 **changeRequest** | **String** |  | [optional] 
 **parties** | [**List<LeaseParty>**](LeaseParty.md) |  | [default to const []]

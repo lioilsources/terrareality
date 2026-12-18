@@ -81,7 +81,10 @@ const party = (extra: Record<string, unknown>) => ({
 	...extra
 });
 
-const importedDetail = (parties: ReturnType<typeof party>[], extra = {}) => ({
+const importedDetail = (
+	parties: ReturnType<typeof party>[],
+	extra: { tenant_locale?: 'cs' | 'en'; contract_scan_url?: string } = {}
+) => ({
 	lease: {
 		id: '0192f0c0-0000-7000-8000-0000000000aa',
 		org_id: '0192f0c0-0000-7000-8000-0000000000bb',
@@ -115,6 +118,7 @@ const importedDetail = (parties: ReturnType<typeof party>[], extra = {}) => ({
 	deposit_amount: 3_700_000,
 	services_amount: 0,
 	deposit_held: true,
+	tenant_locale: 'cs' as 'cs' | 'en',
 	clauses: [],
 	total_debt: 0,
 	sign_providers: [],
@@ -155,6 +159,18 @@ describe('ImportedLeasePanel', () => {
 		expect(body).toContain('žádný e-mail');
 		expect(body).toContain('Sken papírové smlouvy zatím chybí');
 		expect(body).not.toContain('Lucie</strong>');
+	});
+
+	it('offers the invitation in the language of the lease', () => {
+		const { body } = render(ImportedLeasePanel, {
+			props: {
+				detail: importedDetail([party({ email: 'john@example.com' })], { tenant_locale: 'en' }),
+				locale: 'cs'
+			}
+		});
+		expect(body).toContain('Jazyk pozvánky');
+		expect(body).toMatch(/<option value="en" selected[^>]*>English/);
+		expect(body).not.toMatch(/<option value="cs" selected/);
 	});
 
 	it('shows the invitation date with a re-send, and nothing for linked tenants', () => {

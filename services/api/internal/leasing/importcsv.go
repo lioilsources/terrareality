@@ -23,6 +23,11 @@ var ImportColumns = []string{"lease_ref", "address", "ruian_id", "unit_label", "
 // leaseColumns are the per-lease columns (the rest describe the party).
 var leaseColumns = ImportColumns[1:17]
 
+// ImportLanguageColumn is an optional per-lease column: the language of the
+// messages to the lease's tenants, cs or en (empty or no column: the
+// organization's). Files without it stay valid.
+const ImportLanguageColumn = "language"
+
 // ParsedLease is one lease of the CSV.
 type ParsedLease struct {
 	Ref   string
@@ -130,6 +135,9 @@ func ParseImportCSV(r io.Reader, depositMaxMonths int32, today time.Time) ([]Par
 			order = append(order, ref)
 			if err := parseLeaseColumns(&l.Input, l.first); err != nil {
 				fail("%v", err)
+			}
+			if _, ok := col[ImportLanguageColumn]; ok {
+				l.Input.TenantLocale = get(ImportLanguageColumn)
 			}
 		} else {
 			for _, c := range leaseColumns {
