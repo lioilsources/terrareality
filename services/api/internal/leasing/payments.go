@@ -567,8 +567,8 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 	var res SyncResult
 	q := db.New(s.Pool)
 	conn, err := q.GetBankConnection(ctx, connID)
-	if err != nil || conn.Status != "linked" {
-		return res, err
+	if err != nil || conn.Status != "linked" || conn.Provider == ProviderFile {
+		return res, err // a file account is fed by statement files only
 	}
 	since := s.now().AddDate(0, 0, -90)
 	if conn.LastSyncedAt != nil {
@@ -581,24 +581,14 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 	for _, t := range txns {
 		var status string
 		err := s.system(ctx, func(q *db.Queries, tx pgx.Tx) error {
-			row, err := q.InsertBankTransaction(ctx, db.InsertBankTransactionParams{OrgID: conn.OrgID, ConnectionID: conn.ID,
-				ExternalID: t.ExternalID, BookedOn: date(&t.BookedOn), Amount: t.Amount, Currency: t.Currency,
-				VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol, CounterpartyName: t.CounterpartyName,
-				CounterpartyAccount: t.CounterpartyAccount, Remittance: t.Remittance})
-			if errors.Is(err, pgx.ErrNoRows) {
-				status = "seen"
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			status, err = s.match(ctx, q, tx, row)
+			var err error
+			_, status, err = s.ingest(ctx, q, tx, conn, t)
 			return err
 		})
 		if err != nil {
 			return res, err
 		}
-		if status == "seen" {
+		if status == statusSeen {
 			continue
 		}
 		res.New++
@@ -610,6 +600,29 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 		}
 	}
 	return res, q.TouchBankConnection(ctx, conn.ID)
+}
+
+// statusSeen is ingest's status of a transaction stored before.
+const statusSeen = "seen"
+
+// ingest stores a transaction of an account and matches it, in the caller's
+// transaction: the one way a transaction gets into the platform, whether it
+// was read from the bank (Sync) or from a statement file (ImportStatement).
+// A transaction the account already has (the same external id) is left as
+// it is and reported as statusSeen.
+func (s *Service) ingest(ctx context.Context, q *db.Queries, tx pgx.Tx, conn db.BankConnection, t Transaction) (db.BankTransaction, string, error) {
+	row, err := q.InsertBankTransaction(ctx, db.InsertBankTransactionParams{OrgID: conn.OrgID, ConnectionID: conn.ID,
+		ExternalID: t.ExternalID, BookedOn: date(&t.BookedOn), Amount: t.Amount, Currency: t.Currency,
+		VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol, CounterpartyName: t.CounterpartyName,
+		CounterpartyAccount: t.CounterpartyAccount, Remittance: t.Remittance, ConstantSymbol: t.ConstantSymbol})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, statusSeen, nil
+	}
+	if err != nil {
+		return row, "", err
+	}
+	status, err := s.match(ctx, q, tx, row)
+	return row, status, err
 }
 
 // match pairs an incoming transaction with an open share of the same
