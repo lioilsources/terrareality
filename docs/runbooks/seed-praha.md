@@ -43,7 +43,24 @@ level-2 units below it, so import the boundaries first (`terractl admin import <
 the VÚSC code (`kraj:K27`). The command ends with the time taken and the size of the
 register (`ruian_places` with indexes) and of the database.
 
-Expected size: roughly 100 000 address points for Praha alone; the import runs in batches of 5 000.
+Measured on the NAS (two cores, spinning disks) on 18 December 2026, load average 5 before and 10–15
+during the runs:
+
+| Region                | Address points | Municipalities | Import | `ruian_places` with indexes |
+| --------------------- | -------------- | -------------- | ------ | --------------------------- |
+| `praha` (13 towns)    | 182 030        | 13             | –      | –                           |
+| Karlovarský kraj      | 70 553         | 134            | 52 s   | 31 MB                       |
+| whole register (`cz`) | 3 023 987      | 6 256          | 54 min | 899 MB                      |
+
+The import runs in batches of 5 000 and ends by settling the search index: the rows of a bulk import sit in
+the pending list of the trigram index and every autocomplete query scans that list (16–74 s a query on the
+whole register) until it is emptied (0.25–0.4 s afterwards, with the pages in memory). The command needs the
+owner of the table for that; when it lacks the rights it says so and `VACUUM (ANALYZE) ruian_places` run by the
+owner does the same.
+
+On that box import only the regions that are needed, outside working hours. The whole register does not fit
+into the memory the database has there: an autocomplete query that has to read from the disks took 8–60 s
+while other work was running, against under half a second on cached pages.
 
 ## 2. Boundaries (administrative units)
 
