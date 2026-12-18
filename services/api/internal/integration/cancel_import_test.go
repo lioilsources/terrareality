@@ -157,7 +157,7 @@ func TestCancelImportedLease(t *testing.T) {
 			rent = s
 		}
 	}
-	if rent.Amount != 1_500_000 {
+	if rent.Amount != 1_500_000+250_000 { // the monthly item is the rent with the services
 		t.Fatalf("rent of the new lease: %+v", shares)
 	}
 	var txID uuid.UUID
