@@ -22,11 +22,26 @@ var prague = func() *time.Location {
 	return time.UTC
 }()
 
+// FlagRisk is the feature flag of the lease risk score. Off: no score is
+// computed, stored or shown (the scorer does nothing, the portfolio service
+// returns no scores, bands or risk items). Scores stored before the switch
+// stay in the database, unread, and are stale when it is switched on again
+// (the next run of the scorer rescoring them).
+const FlagRisk = "portfolio.risk"
+
 // Scorer recomputes lease risk scores (system context: the worker).
 type Scorer struct {
 	Pool *pgxpool.Pool
 	Log  *slog.Logger     // nil: slog.Default
 	Now  func() time.Time // tests
+	// Enabled reports whether the risk score is switched on (FlagRisk);
+	// nil: on.
+	Enabled func(ctx context.Context) bool
+}
+
+// On reports whether the scorer computes anything.
+func (s *Scorer) On(ctx context.Context) bool {
+	return s == nil || s.Enabled == nil || s.Enabled(ctx)
 }
 
 func (s *Scorer) now() time.Time {
@@ -118,6 +133,9 @@ func Weights(ctx context.Context, q *db.Queries, orgID uuid.UUID) (map[string]in
 // Recompute scores one lease and stores the score and this month's snapshot.
 func (s *Scorer) Recompute(ctx context.Context, id uuid.UUID) (Result, error) {
 	var res Result
+	if !s.On(ctx) {
+		return res, nil
+	}
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		l, err := q.GetLease(ctx, id)
@@ -172,6 +190,9 @@ func (s *Scorer) Recompute(ctx context.Context, id uuid.UUID) (Result, error) {
 // before the next attempt (StaleRiskLeaseIDs) and is ordered last. Only when
 // every lease failed is an error returned.
 func (s *Scorer) RecomputeStale(ctx context.Context) (int, error) {
+	if !s.On(ctx) {
+		return 0, nil
+	}
 	ids, err := db.New(s.Pool).StaleRiskLeaseIDs(ctx, ModelVersion)
 	if err != nil {
 		return 0, err
@@ -208,6 +229,9 @@ func (s *Scorer) RecomputeStale(ctx context.Context) (int, error) {
 // RecomputeOrg rescores every running lease of an organization (after the
 // weights changed).
 func (s *Scorer) RecomputeOrg(ctx context.Context, orgID uuid.UUID) error {
+	if !s.On(ctx) {
+		return nil
+	}
 	rows, err := db.New(s.Pool).RentRollLeases(ctx, db.RentRollLeasesParams{OrgID: orgID, AsOf: pgDate(today(s.now()))})
 	if err != nil {
 		return err

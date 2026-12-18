@@ -13,9 +13,19 @@ part of openapi.api;
 class RiskWeights {
   /// Returns a new [RiskWeights] instance.
   RiskWeights({
+    this.enabled,
     this.weights = const {},
     this.defaults = const {},
   });
+
+  /// Always sent. The lease risk score is switched on (feature flag `portfolio.risk`).
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? enabled;
 
   Map<String, int> weights;
 
@@ -23,20 +33,27 @@ class RiskWeights {
 
   @override
   bool operator ==(Object other) => identical(this, other) || other is RiskWeights &&
+    other.enabled == enabled &&
     _deepEquality.equals(other.weights, weights) &&
     _deepEquality.equals(other.defaults, defaults);
 
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
+    (enabled == null ? 0 : enabled!.hashCode) +
     (weights.hashCode) +
     (defaults.hashCode);
 
   @override
-  String toString() => 'RiskWeights[weights=$weights, defaults=$defaults]';
+  String toString() => 'RiskWeights[enabled=$enabled, weights=$weights, defaults=$defaults]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
+    if (this.enabled != null) {
+      json[r'enabled'] = this.enabled;
+    } else {
+      json[r'enabled'] = null;
+    }
       json[r'weights'] = this.weights;
       json[r'defaults'] = this.defaults;
     return json;
@@ -61,6 +78,7 @@ class RiskWeights {
       }());
 
       return RiskWeights(
+        enabled: mapValueOfType<bool>(json, r'enabled'),
         weights: mapCastOfType<String, int>(json, r'weights')!,
         defaults: mapCastOfType<String, int>(json, r'defaults')!,
       );

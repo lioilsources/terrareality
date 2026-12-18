@@ -23,6 +23,13 @@ func f32(v *float64) *float32 {
 
 func i64(v int64) *int64 { return &v }
 
+// riskOn is the state of the risk score switch as an optional contract
+// field (always sent).
+func (s *Server) riskOn(ctx context.Context) *bool {
+	on := s.Portfolio.RiskOn(ctx)
+	return &on
+}
+
 func band(b string) *gen.RiskBand {
 	if b == "" {
 		return nil
@@ -70,7 +77,7 @@ func (s *Server) GetPortfolio(ctx context.Context, r gen.GetPortfolioRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetPortfolio200JSONResponse{Role: gen.Role(d.Role), Currency: d.Currency, Leases: d.Leases, Vacant: d.Vacant,
+	out := gen.GetPortfolio200JSONResponse{Role: gen.Role(d.Role), RiskEnabled: s.riskOn(ctx), Currency: d.Currency, Leases: d.Leases, Vacant: d.Vacant,
 		Monthly: d.Monthly, Debt: d.Debt, WeightedRisk: d.WeightedRisk, Band: band(d.Band), Period: d.Period, Expected: d.Expected,
 		Received: d.Received, Cities: []gen.PortfolioCity{}, Attention: []gen.PortfolioAttention{}}
 	for _, c := range d.Cities {
@@ -155,7 +162,8 @@ func (s *Server) GetRentRoll(ctx context.Context, r gen.GetRentRollRequestObject
 				ContentLength: int64(len(b))}, nil
 		}
 	}
-	out := gen.GetRentRoll200JSONResponse{Role: gen.Role(role), Rows: []gen.RentRollRow{}, Groups: []gen.PortfolioGroup{}}
+	out := gen.GetRentRoll200JSONResponse{Role: gen.Role(role), RiskEnabled: s.riskOn(ctx), Rows: []gen.RentRollRow{},
+		Groups: []gen.PortfolioGroup{}}
 	for _, row := range rows {
 		out.Rows = append(out.Rows, rentRollRow(row))
 		if row.Kind == "vacant" {
@@ -383,7 +391,7 @@ func (s *Server) GetRiskWeights(ctx context.Context, r gen.GetRiskWeightsRequest
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetRiskWeights200JSONResponse{Weights: w, Defaults: portfolio.DefaultWeights()}, nil
+	return gen.GetRiskWeights200JSONResponse{Enabled: s.riskOn(ctx), Weights: w, Defaults: portfolio.DefaultWeights()}, nil
 }
 
 // SetRiskWeights implements PUT /v1/orgs/{orgId}/portfolio/risk-weights.
@@ -399,7 +407,7 @@ func (s *Server) SetRiskWeights(ctx context.Context, r gen.SetRiskWeightsRequest
 	if err != nil {
 		return nil, err
 	}
-	return gen.SetRiskWeights200JSONResponse{Weights: w, Defaults: portfolio.DefaultWeights()}, nil
+	return gen.SetRiskWeights200JSONResponse{Enabled: s.riskOn(ctx), Weights: w, Defaults: portfolio.DefaultWeights()}, nil
 }
 
 func summaryDTO(s portfolio.Summary) gen.PortfolioSummary {

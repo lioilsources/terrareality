@@ -74,7 +74,7 @@ func run() error {
 	notifyW, msgDigestW, verdictW := &jobs.MessageNotifyWorker{}, &jobs.MessagesDigestWorker{}, &jobs.VerdictWorker{}
 	summaryW, reminderW := &jobs.ApplicationSummaryWorker{}, &jobs.ViewingReminderWorker{}
 	startLeaseW, bankSyncW := &jobs.StartLeaseWorker{Log: log, Enabled: cfg.TemporalAddress != ""}, &jobs.BankSyncWorker{}
-	riskW := &jobs.LeaseRiskWorker{Scorer: &portfolio.Scorer{Pool: pool}}
+	riskW := &jobs.LeaseRiskWorker{Scorer: app.RiskScorer(pool, fl)}
 	promoW, invoiceW := &jobs.PromoRecomputeWorker{}, &jobs.InvoiceDeliveryWorker{}
 	rc, err := jobs.NewWorkerClient(pool, log, jobs.WorkerDeps{Sender: deps.Sender, Pusher: deps.Pusher, GDPR: gdpr, Media: mediaW,
 		Suggestions: suggestW, Digest: digestW, Messages: notifyW, MsgDigest: msgDigestW, Verdicts: verdictW,

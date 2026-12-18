@@ -2951,6 +2951,7 @@ paths:
       tags: [portfolio]
       operationId: setRiskWeights
       summary: Set factor weights (0 switches a factor off); leases are rescored
+      description: "Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`)."
       requestBody:
         required: true
         content:
@@ -2999,6 +3000,7 @@ paths:
       tags: [portfolio]
       operationId: getLeaseRisk
       summary: Risk of a lease with its factors (tenants see only the payment factors)
+      description: "Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`)."
       parameters: [{ $ref: "#/components/parameters/LeaseId" }]
       responses:
         "200":
@@ -5166,6 +5168,7 @@ components:
       required: [role, rows, groups, totals]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+        risk_enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`); off: rows carry no `risk_score` and `risk_band`, and the CSV/XLSX columns are empty." }
         rows: { type: array, items: { $ref: "#/components/schemas/RentRollRow" } }
         groups: { type: array, items: { $ref: "#/components/schemas/PortfolioGroup" } }
         totals:
@@ -5222,6 +5225,7 @@ components:
       required: [role, currency, leases, vacant, monthly, debt, period, expected, received, cities, concentration, attention, trend]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+        risk_enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). When off no score is computed, stored or returned: `weighted_risk`, `band` and `high_risk` items are absent." }
         currency: { type: string }
         leases: { type: integer }
         vacant: { type: integer }
@@ -5336,6 +5340,7 @@ components:
       type: object
       required: [weights, defaults]
       properties:
+        enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`)." }
         weights: { type: object, maxProperties: 32, additionalProperties: { type: integer } }
         defaults: { type: object, maxProperties: 32, additionalProperties: { type: integer } }
     PortfolioSummary:

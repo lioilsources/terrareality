@@ -61,12 +61,16 @@
 	</form>
 
 	<div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		<Card testid="pf-kpi-risk">
-			<p class="text-sm text-[var(--muted)]" title={m.pf_weighted_hint()}>{m.pf_weighted_risk()}</p>
-			<p class="mt-1 text-2xl font-semibold" data-testid="pf-weighted">
-				<RiskBadge score={d.weighted_risk} band={d.band} />
-			</p>
-		</Card>
+		{#if d.risk_enabled}
+			<Card testid="pf-kpi-risk">
+				<p class="text-sm text-[var(--muted)]" title={m.pf_weighted_hint()}>
+					{m.pf_weighted_risk()}
+				</p>
+				<p class="mt-1 text-2xl font-semibold" data-testid="pf-weighted">
+					<RiskBadge score={d.weighted_risk} band={d.band} />
+				</p>
+			</Card>
+		{/if}
 		<Card>
 			<p class="text-sm text-[var(--muted)]">{m.pf_leases()} · {m.pf_vacant()}</p>
 			<p class="mt-1 text-2xl font-semibold">{d.leases} · {d.vacant}</p>
@@ -101,7 +105,7 @@
 									href={c.path ? `?municipality=${encodeURIComponent(c.path)}` : undefined}
 									class="font-semibold">{c.name || m.pf_unknown_city()}</a
 								>
-								<RiskBadge score={c.weighted_risk} band={c.band} />
+								{#if d.risk_enabled}<RiskBadge score={c.weighted_risk} band={c.band} />{/if}
 							</div>
 							<span class="text-sm text-[var(--muted)]"
 								>{c.region} · {m.pf_city_leases({
@@ -145,9 +149,9 @@
 								></div>
 							</div>
 							<span class="text-[10px] text-[var(--muted)]">{monthLabel(t.period)}</span>
-							<span class="text-[10px] tabular-nums" title={m.pf_trend_risk()}
-								>{t.weighted_risk ?? '·'}</span
-							>
+							{#if d.risk_enabled}<span class="text-[10px] tabular-nums" title={m.pf_trend_risk()}
+									>{t.weighted_risk ?? '·'}</span
+								>{/if}
 						</div>
 					{/each}
 				</div>
@@ -160,7 +164,7 @@
 						><span class="inline-block size-2 rounded bg-[var(--accent)]"></span>
 						{m.pf_trend_received()}</span
 					>
-					<span>123 = {m.pf_trend_risk()}</span>
+					{#if d.risk_enabled}<span>123 = {m.pf_trend_risk()}</span>{/if}
 				</p>
 			</Card>
 

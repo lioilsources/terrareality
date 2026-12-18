@@ -266,7 +266,10 @@ func Load() (Config, error) {
 	// Feature flag defaults: comma list, "-name" turns a default off. Rows in
 	// the feature_flags table (backoffice) override these (internal/flags).
 	c.Flags = map[string]bool{"ai.attributes": true, "ai.text": true, "ai.vision": true, "ai.cloud_fallback": false, "ai.moderation": true, "ai.applications": true,
-		"payments.revolut": devLike} // on in dev/test; staging/prod switch it on in the backoffice
+		"payments.revolut": devLike, // on in dev/test; staging/prod switch it on in the backoffice
+		// The lease risk score: on in dev/test, off elsewhere (the pilot runs
+		// without it); switched on in the backoffice or with FEATURE_FLAGS.
+		"portfolio.risk": devLike}
 	for _, f := range splitList(get("FEATURE_FLAGS", "")) {
 		if strings.HasPrefix(f, "-") {
 			c.Flags[f[1:]] = false
