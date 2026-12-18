@@ -4,6 +4,9 @@ Acceptance M8 (`docs/02-plan.md`): tento checklist splněn, produkční E2E smok
 zálohy ověřen. Rozhodnutí za tím: `docs/ADR/0012-production-launch.md`. Postupy: `deploy.md`,
 `backup.md`, `restore.md`, `incident.md`, `seed-praha.md`.
 
+Pilot „jeden správce, existující nájmy“ na vlastním serveru potřebuje z tohoto seznamu jen část:
+výběr a postup jsou v `pilot-portfolio.md`.
+
 Legenda:
 
 - `[x]` hotovo, `[ ]` čeká.
