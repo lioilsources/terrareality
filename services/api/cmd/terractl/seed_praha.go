@@ -80,8 +80,10 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 		fmt.Fprintln(out, "no --file/--url: importing the embedded offline sample")
 		n, err = ruian.ImportRegionSample(ctx, pool, r, tally.Keep)
 	}
-	fmt.Fprintf(out, "%s: imported %d address points of %d municipalities in %s\n", r.Name, n, tally.Municipalities(),
-		time.Since(start).Round(time.Second))
+	// The export has a file for every municipality, a few of them without address points: the
+	// register line below counts the municipalities that have some.
+	fmt.Fprintf(out, "%s: imported %d address points in %s (%d municipalities in the source)\n", r.Name, n,
+		time.Since(start).Round(time.Second), tally.Municipalities())
 	if err != nil {
 		return err
 	}
@@ -91,6 +93,9 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 			shown = shown[:20]
 		}
 		fmt.Fprintf(out, "warning: no addresses for %d municipalities: %s\n", len(missing), strings.Join(shown, ", "))
+	}
+	if err := ruian.Settle(ctx, pool); err != nil {
+		fmt.Fprintf(out, "warning: the search index was not settled (%v): run VACUUM (ANALYZE) ruian_places as the table owner, autocomplete is slow until then\n", err)
 	}
 	if size, err := db.New(pool).RuianStorage(ctx); err == nil {
 		fmt.Fprintf(out, "register: %d address points of %d municipalities, %d MB with indexes; database %d MB\n",

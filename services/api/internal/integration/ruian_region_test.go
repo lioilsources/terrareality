@@ -50,6 +50,14 @@ func TestRuianRegions(t *testing.T) {
 		}
 	}
 
+	// The search index is settled after a bulk import (owner of the table).
+	if err := ruian.Settle(ctx, e.pool); err != nil {
+		t.Fatalf("settle: %v", err)
+	}
+	if rows, err := q.SearchRuian(ctx, db.SearchRuianParams{Q: "Masarykova 427", Lim: 5}); err != nil || len(rows) == 0 {
+		t.Fatalf("autocomplete after the import: %d rows, %v", len(rows), err)
+	}
+
 	// The register can be sized after an import.
 	if size, err := q.RuianStorage(ctx); err != nil || size.Places < total || size.Municipalities < 3 || size.TableBytes == 0 {
 		t.Fatalf("storage: %+v, %v", size, err)

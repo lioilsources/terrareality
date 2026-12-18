@@ -14,7 +14,7 @@ Plán a acceptance kritéria: `docs/02-plan.md`. Tento soubor říká, kde jsme 
 | Docker na JODĚ, profily `qa` a `prod`      | hotovo, v `main`                                   | PR #44–#47                                               |
 | K1 platform kit (`ol1n_platform_kit`)      | hotovo, v `main`                                   | PR #57–#60                                               |
 | Mobil: release pipeline                    | hotovo, v `main`, tag `v0.1.0`                     | PR #61                                                   |
-| **Pilot „jeden správce, existující nájmy“** | hotovo v řadě PR (slučovat v pořadí)               | PR #69–#75, #77–#79; právní podklad PR #76               |
+| **Pilot „jeden správce, existující nájmy“** | hotovo v řadě PR (slučovat v pořadí)               | PR #69–#75, #77–#80; právní podklad PR #76               |
 
 U M6 i M6b prošly `make test`, `make lint`, `make gen-check` a `make e2e` lokálně i v CI.
 U M7 prošly `make test`, `make lint`, `make gen-check` a `make e2e` (18/18) lokálně i v CI.
@@ -125,8 +125,13 @@ rent roll. Bez tržiště, AI, Bank iD a plateb přes platformu. Postup a výbě
 - **Podklad pro právníka** (#76): `docs/legal/pilot-brief.md` s návrhy odpovědí a šablonou zpracovatelské
   smlouvy; nic z toho právník neschválil.
 
-Co pilot ještě nemá: SMS bránu (ověření telefonu je vypnuté), kopii záloh mimo JODU, RÚIAN mimo region
-Praha. Profil `prod` je připravený, nasazený není (první nasazení dělá vlastník).
+- **Adresy mimo Prahu** (#80): `terractl import-ruian --region cz` (celý registr) nebo
+  `--region kraj:<kód, slug nebo název>`; kraj se čte z naimportovaných hranic. Změřeno na JODĚ: celá ČR
+  je 3,02 mil. adres, 54 minut a 899 MB; kraj jsou jednotky minut a desítky MB. Pro pilot stačí kraje
+  správce (`docs/runbooks/pilot-portfolio.md`).
+
+Co pilot ještě nemá: SMS bránu (ověření telefonu je vypnuté) a kopii záloh mimo JODU. Profil `prod` je
+připravený, nasazený není (první nasazení dělá vlastník).
 
 ## Beta na NAS (JODA) – 2026-10-16
 
@@ -136,7 +141,7 @@ Praha. Profil `prod` je připravený, nasazený není (první nasazení dělá v
 - Data na ZFS raidz1 (`pool/terra`, DB ve vlastním datasetu `pool/terra/db`), denní `pg_dump` do `pool/terra/backups`
   (14 dní); kopie mimo NAS zatím chybí. E-maily přes Resend (doména `terra.ol1n.com`).
 - Adresy RÚIAN pro region Praha (oficiální export), hranice celé ČR (`scripts/ruian-boundaries.sh`: kraje, obce,
-  obvody, katastrální území). Další města přidat do `internal/ruian/region.go` nebo udělat region pro celou ČR.
+  obvody, katastrální území). Další území: `import-ruian --region kraj:<…>` nebo `--region cz` (#80).
 - Stav 18. 12.: JODA má 16 GB RAM. Stack `terra-staging` je profil `qa` (`make deploy PROFILE=qa`); Docker běží
   jen na JODĚ, vývojové závislosti jako `terra-dev` (`make up`, databáze na portu z `DEPS_DB_PORT`).
 - Ukázkové inzeráty: příznak `is_demo` (migrace 00015), fotky od Directora (Spark, 18. 10.), pak `terractl demo seed`.
@@ -184,7 +189,8 @@ Praha. Profil `prod` je připravený, nasazený není (první nasazení dělá v
 3. První nasazení profilu `prod` (ruční krok vlastníka, `infra/nas/README.md`), zkouška obnovy ze zálohy,
    kopie záloh mimo JODU.
 4. Právník: `docs/legal/pilot-brief.md`, zpracovatelská smlouva se správcem před prvním importem skutečných dat.
-5. Zbývá z pilotního plánu: SMS brána, RÚIAN pro města správce mimo region Praha.
+5. Zbývá z pilotního plánu: SMS brána a kopie záloh mimo JODU. Adresy pro města správce mimo region Praha:
+   `import-ruian --region kraj:<…>` po sloučení #80.
 
 ## Kde pokračovat (launch)
 

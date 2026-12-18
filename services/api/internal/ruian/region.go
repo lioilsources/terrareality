@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/terrareality/terrareality/services/api/internal/db"
 )
@@ -117,4 +118,17 @@ func (t *Tally) Missing() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Settle makes a bulk import searchable. New rows sit in the pending list of
+// the trigram index until a vacuum moves them, and every autocomplete query
+// scans that list: after the whole register that is tens of seconds a query.
+// Settle empties the list and refreshes the planner statistics; it needs the
+// owner of the table.
+func Settle(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, "SELECT gin_clean_pending_list('ruian_places_search'::regclass)"); err != nil {
+		return err
+	}
+	_, err := pool.Exec(ctx, "ANALYZE ruian_places")
+	return err
 }
