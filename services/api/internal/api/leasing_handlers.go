@@ -142,6 +142,10 @@ func (s *Server) leaseDetail(ctx context.Context, p *auth.Principal, id uuid.UUI
 	if out.Clauses == nil {
 		out.Clauses = []string{}
 	}
+	if d.Landlord && leasing.ImportCancellable(l) && d.Paid == 0 {
+		yes := true
+		out.ImportCancellable = &yes
+	}
 	signed := map[uuid.UUID]*time.Time{}
 	for _, sg := range d.Signatures {
 		signed[sg.PartyID] = sg.SignedAt
@@ -250,6 +254,22 @@ func (s *Server) InviteLeaseParty(ctx context.Context, r gen.InviteLeasePartyReq
 		return nil, err
 	}
 	return gen.InviteLeaseParty200JSONResponse(d), nil
+}
+
+// CancelLeaseImport implements POST /v1/orgs/{orgId}/leases/{leaseId}/cancel-import.
+func (s *Server) CancelLeaseImport(ctx context.Context, r gen.CancelLeaseImportRequestObject) (gen.CancelLeaseImportResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Leases.CancelImport(ctx, p, r.OrgId, r.LeaseId, r.Body.Reason); err != nil {
+		return nil, err
+	}
+	d, err := s.leaseDetail(ctx, p, r.LeaseId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CancelLeaseImport200JSONResponse(d), nil
 }
 
 // CreateContractScanUpload implements POST /v1/orgs/{orgId}/leases/{leaseId}/contract-scan.

@@ -2277,6 +2277,39 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LeaseDetail" }
         default: { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{orgId}/leases/{leaseId}/cancel-import:
+    parameters:
+      - { $ref: "#/components/parameters/OrgId" }
+      - { $ref: "#/components/parameters/LeaseId" }
+    post:
+      tags: [leasing]
+      operationId: cancelLeaseImport
+      summary: Cancel a wrongly imported lease without payments (to import it again with the right data)
+      description: |
+        The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported
+        with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the
+        lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every
+        ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero),
+        payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is
+        written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`,
+        409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a
+        notice instead), 422 `cancel_reason_required`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 500, description: "Why the import was wrong (shown in the event log)." }
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeaseDetail" }
+        default: { $ref: "#/components/responses/Problem" }
   /v1/orgs/{orgId}/leases/{leaseId}/contract-scan:
     parameters:
       - { $ref: "#/components/parameters/OrgId" }
@@ -4828,6 +4861,7 @@ components:
         services_amount: { type: integer, format: int64 }
         deposit_held: { type: boolean, description: "Imported lease: the landlord collected the deposit before the cutover (not scheduled)." }
         contract_scan_url: { type: string, description: "Imported lease: short-lived download link of the paper contract's scan." }
+        import_cancellable: { type: boolean, description: "Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport)." }
         clauses: { type: array, items: { type: string } }
         change_request: { type: string }
         parties: { type: array, items: { $ref: "#/components/schemas/LeaseParty" } }

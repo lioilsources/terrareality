@@ -254,6 +254,8 @@ class ApiClient {
           return BankTransaction.fromJson(value);
         case 'BookViewingRequest':
           return BookViewingRequest.fromJson(value);
+        case 'CancelLeaseImportRequest':
+          return CancelLeaseImportRequest.fromJson(value);
         case 'ChangeListingStatusRequest':
           return ChangeListingStatusRequest.fromJson(value);
         case 'ChangePasswordRequest':

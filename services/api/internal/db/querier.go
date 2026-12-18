@@ -42,11 +42,18 @@ type Querier interface {
 	BumpMessageNotification(ctx context.Context, arg BumpMessageNotificationParams) (Notification, error)
 	CancelApplicationBookings(ctx context.Context, applicationID uuid.UUID) error
 	CancelBooking(ctx context.Context, id uuid.UUID) (int64, error)
+	// A wrongly imported, still running lease becomes cancelled (system context,
+	// after the landlord's access was checked); its variable symbol is free again.
+	CancelImportedLease(ctx context.Context, id uuid.UUID) (int64, error)
+	CancelLeaseObligations(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	CancelObligationsAfter(ctx context.Context, arg CancelObligationsAfterParams) error
 	// Cancels the active bookings of an organization's upcoming slot before it
 	// is deleted and returns the applications to notify (RLS: organization
 	// members).
 	CancelSlotBookings(ctx context.Context, arg CancelSlotBookingsParams) ([]CancelSlotBookingsRow, error)
+	// System context (terractl): running imported leases of an organization
+	// without any recorded payment, in import order.
+	CancellableImportedLeaseIDs(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
 	// Links parties invited by e-mail to the account with that address, only
 	// once the account proved it owns the address (verified e-mail). Parties of
 	// an imported lease are linked only after the landlord invited them
@@ -315,6 +322,9 @@ type Querier interface {
 	LeaseLocationFromRuian(ctx context.Context, id int64) (LeaseLocationFromRuianRow, error)
 	// Whether a notice event exists (lease_events_lease_kind index).
 	LeaseNoticeGiven(ctx context.Context, leaseID uuid.UUID) (bool, error)
+	// Everything recorded as paid on the lease's shares. Cancelling an import
+	// needs zero: a paid share has ledger and event entries that must stay.
+	LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	LeaveGroup(ctx context.Context, arg LeaveGroupParams) (int64, error)
 	LinkedBankConnections(ctx context.Context) ([]BankConnection, error)
 	ListAdminBySlug(ctx context.Context, slug string) ([]ListAdminBySlugRow, error)
@@ -493,6 +503,9 @@ type Querier interface {
 	// Unpaid splits of the organization's lease with this variable symbol (the
 	// lease's own variable_symbol when set, else its code), oldest first.
 	OpenSplitsForSymbol(ctx context.Context, arg OpenSplitsForSymbolParams) ([]OpenSplitsForSymbolRow, error)
+	// System context (terractl): leases of an organization that are not cancelled
+	// and are paid with this variable symbol (their own symbol or their code).
+	OrgLeasesBySymbol(ctx context.Context, arg OrgLeasesBySymbolParams) ([]Lease, error)
 	OrgMessagingMembers(ctx context.Context, orgID uuid.UUID) ([]OrgMessagingMembersRow, error)
 	// System context (terractl): organizations with this name, case-insensitive.
 	OrganizationsByName(ctx context.Context, name string) ([]Organization, error)
@@ -527,6 +540,9 @@ type Querier interface {
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) (RecordLoginFailureRow, error)
 	RefreshListingAggregates(ctx context.Context) error
 	RejectOtherApplications(ctx context.Context, arg RejectOtherApplicationsParams) ([]uuid.UUID, error)
+	// Bank transactions suggested for a share of the lease are unmatched again
+	// (a new import of the lease can match them on the next sync or by hand).
+	ReleaseLeaseTransactions(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	RemoveGroupInvite(ctx context.Context, arg RemoveGroupInviteParams) (int64, error)
 	RemoveMessage(ctx context.Context, id uuid.UUID) error
 	// ---------------------------------------------------------------------------
@@ -535,6 +551,9 @@ type Querier interface {
 	// Units without a running lease (apartments split into rooms count by room).
 	RentRollVacantUnits(ctx context.Context, orgID uuid.UUID) ([]RentRollVacantUnitsRow, error)
 	ResetLoginFailures(ctx context.Context, id uuid.UUID) error
+	// The ledger is append-only: every posting of the lease gets a mirror posting
+	// on the same day, so the balances are zero at any date.
+	ReverseLeaseLedger(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	ReviewListingVersion(ctx context.Context, arg ReviewListingVersionParams) (int64, error)
 	RevokeInvitation(ctx context.Context, arg RevokeInvitationParams) (int64, error)
 	RevokeOpenInvitationsForEmail(ctx context.Context, arg RevokeOpenInvitationsForEmailParams) error

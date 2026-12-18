@@ -13,6 +13,8 @@
 //	                                create invited pilot owner organizations (magic-link invitation e-mail)
 //	terractl leases import --org <org-id-or-name> --csv <file> [--dry-run]
 //	                                import leases signed on paper (one row per tenant, docs/examples/existing-leases.csv)
+//	terractl leases cancel-import --org <org-id-or-name> (--lease <id-or-variable-symbol>[,...] | --all) --reason <text> [--dry-run]
+//	                                cancel wrongly imported leases without payments so they can be imported again
 //	terractl leases synth [--count 60] [--seed 1] [--cutover YYYY-MM-DD] [--out file]
 //	                                write a synthetic existing-leases CSV (invented tenants) for rehearsing an onboarding
 //	terractl rotate-secrets [--dry-run] [--batch n]
@@ -163,7 +165,7 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
+	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases cancel-import --org <org> (--lease <ref>[,...] | --all) --reason <text> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
 }
 
 func seedUser(ctx context.Context, pool *pgxpool.Pool, email, name string, staff bool) error {

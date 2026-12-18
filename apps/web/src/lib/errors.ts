@@ -128,6 +128,8 @@ const byCode: Record<string, () => string> = {
 	opening_balance_guarantor: m.err_opening_balance_guarantor,
 	lease_not_imported: m.err_lease_not_imported,
 	party_linked: m.err_party_linked,
+	lease_has_payments: m.err_lease_has_payments,
+	cancel_reason_required: m.err_cancel_reason_required,
 	party_not_found: m.err_party_not_found,
 	upload_not_found: m.err_upload_not_found,
 	attachment_missing: m.err_attachment_missing
