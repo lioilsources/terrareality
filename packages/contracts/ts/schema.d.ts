@@ -3497,7 +3497,7 @@ export interface components {
             registration_no?: string;
             vat_no?: string;
             jurisdiction_code: string;
-            tenant_locale: components["schemas"]["UserLocale"];
+            tenant_locale?: components["schemas"]["UserLocale"];
             /** Format: date-time */
             created_at: string;
         };
@@ -4901,7 +4901,7 @@ export interface components {
             contract_scan_url?: string;
             /** @description Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport). */
             import_cancellable?: boolean;
-            tenant_locale: components["schemas"]["UserLocale"];
+            tenant_locale?: components["schemas"]["UserLocale"];
             clauses: string[];
             change_request?: string;
             parties: components["schemas"]["LeaseParty"][];

@@ -14,7 +14,7 @@ Name | Type | Description | Notes
 **registrationNo** | **String** |  | [optional] 
 **vatNo** | **String** |  | [optional] 
 **jurisdictionCode** | **String** |  | 
-**tenantLocale** | [**UserLocale**](UserLocale.md) |  | 
+**tenantLocale** | [**UserLocale**](UserLocale.md) |  | [optional] 
 **createdAt** | [**DateTime**](DateTime.md) |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

@@ -19,7 +19,7 @@ class Organization {
     this.registrationNo,
     this.vatNo,
     required this.jurisdictionCode,
-    required this.tenantLocale,
+    this.tenantLocale,
     required this.createdAt,
   });
 
@@ -47,7 +47,13 @@ class Organization {
 
   String jurisdictionCode;
 
-  UserLocale tenantLocale;
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  UserLocale? tenantLocale;
 
   DateTime createdAt;
 
@@ -71,7 +77,7 @@ class Organization {
     (registrationNo == null ? 0 : registrationNo!.hashCode) +
     (vatNo == null ? 0 : vatNo!.hashCode) +
     (jurisdictionCode.hashCode) +
-    (tenantLocale.hashCode) +
+    (tenantLocale == null ? 0 : tenantLocale!.hashCode) +
     (createdAt.hashCode);
 
   @override
@@ -93,7 +99,11 @@ class Organization {
       json[r'vat_no'] = null;
     }
       json[r'jurisdiction_code'] = this.jurisdictionCode;
+    if (this.tenantLocale != null) {
       json[r'tenant_locale'] = this.tenantLocale;
+    } else {
+      json[r'tenant_locale'] = null;
+    }
       json[r'created_at'] = this.createdAt.toUtc().toIso8601String();
     return json;
   }
@@ -123,7 +133,7 @@ class Organization {
         registrationNo: mapValueOfType<String>(json, r'registration_no'),
         vatNo: mapValueOfType<String>(json, r'vat_no'),
         jurisdictionCode: mapValueOfType<String>(json, r'jurisdiction_code')!,
-        tenantLocale: UserLocale.fromJson(json[r'tenant_locale'])!,
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale']),
         createdAt: mapDateTime(json, r'created_at', r'')!,
       );
     }
@@ -176,7 +186,6 @@ class Organization {
     'kind',
     'name',
     'jurisdiction_code',
-    'tenant_locale',
     'created_at',
   };
 }

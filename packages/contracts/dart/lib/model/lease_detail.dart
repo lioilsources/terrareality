@@ -24,7 +24,7 @@ class LeaseDetail {
     required this.depositHeld,
     this.contractScanUrl,
     this.importCancellable,
-    required this.tenantLocale,
+    this.tenantLocale,
     this.clauses = const [],
     this.changeRequest,
     this.parties = const [],
@@ -70,7 +70,13 @@ class LeaseDetail {
   ///
   bool? importCancellable;
 
-  UserLocale tenantLocale;
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  UserLocale? tenantLocale;
 
   List<String> clauses;
 
@@ -126,7 +132,7 @@ class LeaseDetail {
     (depositHeld.hashCode) +
     (contractScanUrl == null ? 0 : contractScanUrl!.hashCode) +
     (importCancellable == null ? 0 : importCancellable!.hashCode) +
-    (tenantLocale.hashCode) +
+    (tenantLocale == null ? 0 : tenantLocale!.hashCode) +
     (clauses.hashCode) +
     (changeRequest == null ? 0 : changeRequest!.hashCode) +
     (parties.hashCode) +
@@ -158,7 +164,11 @@ class LeaseDetail {
     } else {
       json[r'import_cancellable'] = null;
     }
+    if (this.tenantLocale != null) {
       json[r'tenant_locale'] = this.tenantLocale;
+    } else {
+      json[r'tenant_locale'] = null;
+    }
       json[r'clauses'] = this.clauses;
     if (this.changeRequest != null) {
       json[r'change_request'] = this.changeRequest;
@@ -202,7 +212,7 @@ class LeaseDetail {
         depositHeld: mapValueOfType<bool>(json, r'deposit_held')!,
         contractScanUrl: mapValueOfType<String>(json, r'contract_scan_url'),
         importCancellable: mapValueOfType<bool>(json, r'import_cancellable'),
-        tenantLocale: UserLocale.fromJson(json[r'tenant_locale'])!,
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale']),
         clauses: json[r'clauses'] is Iterable
             ? (json[r'clauses'] as Iterable).cast<String>().toList(growable: false)
             : const [],
@@ -267,7 +277,6 @@ class LeaseDetail {
     'deposit_amount',
     'services_amount',
     'deposit_held',
-    'tenant_locale',
     'clauses',
     'parties',
     'documents',

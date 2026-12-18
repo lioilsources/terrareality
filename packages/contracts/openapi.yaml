@@ -3715,7 +3715,7 @@ components:
     # --- orgs
     Organization:
       type: object
-      required: [id, kind, name, jurisdiction_code, tenant_locale, created_at]
+      required: [id, kind, name, jurisdiction_code, created_at]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [personal, company] }
@@ -3723,7 +3723,7 @@ components:
         registration_no: { type: string }
         vat_no: { type: string }
         jurisdiction_code: { type: string }
-        # Language of the messages to tenants who have no account yet (invitations), unless their lease has its own.
+        # Always sent. Language of the messages to tenants who have no account yet (invitations), unless their lease has its own.
         tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         created_at: { type: string, format: date-time }
     OrgMembership:
@@ -4925,7 +4925,7 @@ components:
         sibling of the landlord or the spouse.
     LeaseDetail:
       type: object
-      required: [lease, parties, documents, landlord_view, payee_iban, payee_name, due_day, notice_months, deposit_amount, services_amount, deposit_held, tenant_locale, clauses, total_debt, sign_providers]
+      required: [lease, parties, documents, landlord_view, payee_iban, payee_name, due_day, notice_months, deposit_amount, services_amount, deposit_held, clauses, total_debt, sign_providers]
       properties:
         lease: { $ref: "#/components/schemas/LeaseSummary" }
         landlord_view: { type: boolean }
@@ -4938,7 +4938,7 @@ components:
         deposit_held: { type: boolean, description: "Imported lease: the landlord collected the deposit before the cutover (not scheduled)." }
         contract_scan_url: { type: string, description: "Imported lease: short-lived download link of the paper contract's scan." }
         import_cancellable: { type: boolean, description: "Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport)." }
-        # Language of the messages to tenants who have no account yet (invitations): the lease's own, else the organization's. A tenant with an account gets their account's language.
+        # Always sent. Language of the messages to tenants who have no account yet (invitations): the lease's own, else the organization's. A tenant with an account gets their account's language.
         tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         clauses: { type: array, items: { type: string } }
         change_request: { type: string }

@@ -145,7 +145,7 @@ func (s *Server) leaseDetail(ctx context.Context, p *auth.Principal, id uuid.UUI
 	if out.Clauses == nil {
 		out.Clauses = []string{}
 	}
-	out.TenantLocale = gen.UserLocale(d.TenantLocale)
+	out.TenantLocale = localeDTO(d.TenantLocale)
 	if d.Landlord && leasing.ImportCancellable(l) && d.Paid == 0 {
 		yes := true
 		out.ImportCancellable = &yes
