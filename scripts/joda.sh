@@ -7,6 +7,7 @@
 #   joda.sh images                 build terra/{api,web,vision} on JODA
 #   joda.sh restore-test           scripts/restore-test.sh on JODA
 #   joda.sh sync                   only mirror the checkout
+#   joda.sh sync-check             list what the mirror would delete on JODA, changing nothing
 # The checkout is mirrored to ~/deploy/terrareality with rsync. Secrets (.env.*), data, tunnel
 # credentials and site builds exist only on JODA and are never deleted by the mirror.
 set -euo pipefail
@@ -15,17 +16,24 @@ JODA=${JODA:-joda}
 DIR=deploy/terrareality
 
 # No git, no build output, no mobile app, nothing that lives only on JODA. Excluded paths are not
-# deleted on the receiver (rsync --delete leaves excluded files alone).
+# deleted on the receiver (rsync --delete leaves excluded files alone): env files, data, tunnel
+# credentials, site builds and the RÚIAN extracts (*.geojson) an operator put next to the compose
+# file. `joda.sh sync-check` lists what a sync would delete there without doing it.
 sync() {
-  rsync -a --delete \
+  rsync -a --delete "$@" \
     --include '.env.example' --exclude '.env' --exclude '.env.*' \
     --exclude .git --exclude node_modules --exclude .venv --exclude .svelte-kit --exclude .astro \
     --exclude dist --exclude build --exclude __pycache__ --exclude '*.pyc' \
     --exclude /apps/mobile --exclude /docs --exclude /services/api/bin \
     --exclude test-results --exclude playwright-report \
     --exclude /infra/dev/data --exclude /infra/nas/data --exclude /infra/nas/cloudflared \
-    --exclude '/infra/nas/site-dist*' \
+    --exclude '/infra/nas/site-dist*' --exclude '/infra/nas/*.geojson' \
     "$ROOT"/ "$JODA":$DIR/
+}
+
+# Dry run of the mirror: only the deletions (files that exist on JODA and not in the checkout).
+sync_check() {
+  sync --dry-run --itemize-changes | grep '^\*deleting' || echo "the mirror would delete nothing on $JODA"
 }
 
 # A terminal here gets one there (psql, logs -f). Plain strings, not arrays: an empty array
@@ -119,6 +127,14 @@ for other in .env .env.prod; do
   [ "$mine" != "$theirs" ] || { echo "TERRA_DB_DIR is '$mine' in both $envf and $other" >&2; exit 1; }
 done
 set -a; . "./$envf"; set +a
+# prod runs with docker-compose.prod.yml: Temporal on PostgreSQL, ClamAV, its own network range
+# (without TERRA_SUBNET a new network fails on JODA: Docker's default address pools are used up).
+if [ "$project" = terra-prod ]; then
+  case ":${COMPOSE_FILE:-}:" in
+    *:docker-compose.prod.yml:*) ;;
+    *) echo "COMPOSE_FILE in $envf must include docker-compose.prod.yml (infra/nas/.env.example)" >&2; exit 1 ;;
+  esac
+fi
 export SITE_DIST=./$site
 docker compose -p "$project" --env-file "$envf" up -d --build --remove-orphans
 docker compose -p "$project" --env-file "$envf" ps --format 'table {{.Name}}\t{{.Status}}'
@@ -153,5 +169,6 @@ case $cmd in
   images) images ;;
   restore-test) restore_test ;;
   sync) sync ;;
-  *) sed -n '2,11p' "$0" >&2; exit 2 ;;
+  sync-check) sync_check ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac
