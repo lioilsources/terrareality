@@ -75,7 +75,8 @@ func TestCancelImportedLease(t *testing.T) {
 	if code := e.call("POST", cancel, ownerTok, map[string]any{"reason": "  "}, &p); code != 422 || p.Code != "cancel_reason_required" {
 		t.Fatalf("no reason: %d %+v", code, p)
 	}
-	if code := e.call("POST", cancel, ownerTok, map[string]any{"reason": strings.Repeat("ž", leasing.MaxCancelReason+1)}, &p); code != 422 {
+	// The contract limits the reason (request validation, before the service).
+	if code := e.call("POST", cancel, ownerTok, map[string]any{"reason": strings.Repeat("ž", leasing.MaxCancelReason+1)}, &p); code != 400 || p.Code != "validation_failed" {
 		t.Fatalf("long reason: %d %+v", code, p)
 	}
 	if n := count(`SELECT count(*) FROM leases WHERE id = $1 AND state = 'active'`, id); n != 1 {
