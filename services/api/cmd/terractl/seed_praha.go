@@ -95,7 +95,7 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 		fmt.Fprintf(out, "warning: no addresses for %d municipalities: %s\n", len(missing), strings.Join(shown, ", "))
 	}
 	if err := ruian.Settle(ctx, pool); err != nil {
-		fmt.Fprintf(out, "warning: the search index was not settled (%v): run VACUUM (ANALYZE) ruian_places as the table owner, autocomplete is slow until then\n", err)
+		fmt.Fprintf(out, "note: the statistics of ruian_places were not refreshed (%v); autovacuum does it within minutes\n", err)
 	}
 	if size, err := db.New(pool).RuianStorage(ctx); err == nil {
 		fmt.Fprintf(out, "register: %d address points of %d municipalities, %d MB with indexes; database %d MB\n",

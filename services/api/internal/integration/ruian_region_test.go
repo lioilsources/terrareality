@@ -50,7 +50,7 @@ func TestRuianRegions(t *testing.T) {
 		}
 	}
 
-	// The search index is settled after a bulk import (owner of the table).
+	// The statistics are refreshed after a bulk import (owner of the table).
 	if err := ruian.Settle(ctx, e.pool); err != nil {
 		t.Fatalf("settle: %v", err)
 	}
