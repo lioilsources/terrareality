@@ -48,7 +48,7 @@ during the runs:
 
 | Region                | Address points | Municipalities | Import | `ruian_places` with indexes |
 | --------------------- | -------------- | -------------- | ------ | --------------------------- |
-| `praha` (13 towns)    | 182 030        | 13             | –      | –                           |
+| `praha` (as on QA)    | 182 030        | launch region  | –      | 94 MB                       |
 | Karlovarský kraj      | 70 553         | 134            | 52 s   | 31 MB                       |
 | whole register (`cz`) | 3 023 987      | 6 256          | 54 min | 899 MB                      |
 
@@ -59,8 +59,16 @@ owner of the table for that; when it lacks the rights it says so and `VACUUM (AN
 owner does the same.
 
 On that box import only the regions that are needed, outside working hours. The whole register does not fit
-into the memory the database has there: an autocomplete query that has to read from the disks took 8–60 s
-while other work was running, against under half a second on cached pages.
+into the memory the database has there, and a query that has to read from the disks is slow. Autocomplete
+measured with the box otherwise idle (load average 5):
+
+| Register              | From the disks (first query) | Cached (repeated) |
+| --------------------- | ---------------------------- | ----------------- |
+| launch region (QA)    | 1.6–14 s                     | 0.02 s            |
+| whole register (`cz`) | 4.7–64 s                     | 0.17–0.42 s       |
+
+A common street name is the worst case: "Školní 10" has 108 candidate rows in the launch region and 8 144 in
+the whole register.
 
 ## 2. Boundaries (administrative units)
 

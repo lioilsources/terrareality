@@ -109,9 +109,9 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
        terractl import-ruian --region "kraj:Středočeský kraj" --file <export adres.zip>
 
    Na JODĚ je kraj otázka minut a desítek MB. Celý registr (`--region cz`) trvá 54 minut, zabere
-   0,9 GB a našeptávač pak při čtení z disku odpovídá sekundy až desítky sekund: importuj jen kraje,
-   které správce potřebuje, a mimo jeho pracovní hodiny. Import nájmů funguje i bez toho: poloha
-   nájmu se vezme z názvu obce v adrese.
+   0,9 GB a našeptávač pak při čtení z disku odpovídá 5 až 64 sekund (z paměti do půl sekundy).
+   Importuj jen kraje, které správce potřebuje, a mimo jeho pracovní hodiny. Import nájmů funguje
+   i bez toho: poloha nájmu se vezme z názvu obce v adrese.
 
 ## 4. Každý měsíc
 
