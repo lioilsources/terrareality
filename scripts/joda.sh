@@ -59,10 +59,14 @@ event() {
 
 # Ports only on JODA's LAN address; data on the pool dataset once Olin created it (DevConventions
 # shared/infra.md: /home/oli/pool-terra), under the mirror until then.
+# PostgreSQL is published on DEPS_DB_PORT (.env; 5439 unless set): 5435, the compose default, is
+# taken by another stack on JODA.
 dev() {
+  local db_port=${DEPS_DB_PORT:-5439}
+  case $db_port in ''|*[!0-9]*) echo "DEPS_DB_PORT must be a port number, got '$db_port'" >&2; exit 2 ;; esac
   ssh "$JODA" "mkdir -p $DIR/infra"
   rsync -a --delete --exclude data "$ROOT"/infra/dev/ "$JODA":$DIR/infra/dev/
-  ssh "$JODA" bash -s -- "$@" <<'REMOTE'
+  ssh "$JODA" "TERRA_DEV_DB_PORT=$db_port" bash -s -- "$@" <<'REMOTE'
 set -euo pipefail
 cd ~/deploy/terrareality
 if [ -d "$HOME/pool-terra" ]; then
@@ -71,7 +75,7 @@ else
   data=$PWD/infra/dev/data
   echo "dataset pool/terra is not mounted at $HOME/pool-terra: dev data stays in $data" >&2
 fi
-DEPS_BIND=$(hostname -I | cut -d' ' -f1) TERRA_DEV_DIR=$data \
+DEPS_BIND=$(hostname -I | cut -d' ' -f1) TERRA_DEV_DIR=$data TERRA_DEV_DB_PORT=$TERRA_DEV_DB_PORT \
   docker compose -p terra-dev -f infra/dev/docker-compose.yml "$@"
 REMOTE
   [ "${1:-}" = up ] && event "dev up" || true
