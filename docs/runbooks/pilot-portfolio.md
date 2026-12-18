@@ -93,6 +93,7 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
    Běh nanečisto všechno ověří proti databázi a nic nezapíše. Soubor se importuje celý, nebo
    vůbec. `cutover_on` je den, od kterého platforma nájem sleduje: starší předpisy nevzniknou.
    Soubor obsahuje osobní údaje, do repozitáře nepatří.
+
 4. **Chybný import**: nájem bez spárované platby jde zrušit a naimportovat znovu se stejným
    variabilním symbolem. Zrušení je v auditu a v historii nájmu i s důvodem.
 
@@ -101,6 +102,7 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
 
    Totéž umí správce na stránce nájmu (karta „Chybný import“). Nájem, na který už je spárovaná
    platba, zrušit nejde.
+
 5. **Pozvánky**: nájemník nedostává žádné e-maily, dokud ho správce nepozve (stránka nájmu) a on se
    nepřihlásí. Do té doby jdou upomínky jen správci.
 6. **Adresy mimo Prahu** (volitelné): našeptávač adres a `ruian_id` v importu znají jen region Praha
@@ -127,6 +129,7 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
    mapování sloupců), které se uloží u účtu. Kódování UTF-8 i windows-1250, soubor do 5 MB.
    Formulář nejdřív ukáže náhled a ukládá až po potvrzení. Stejný výpis nahraný dvakrát nic
    nepřidá. Chybný řádek zastaví celý soubor a ohlásí se číslem řádku.
+
 3. **Párování**: platba se správným variabilním symbolem a částkou se spáruje sama. Částečná
    platba a přeplatek jsou návrh, který správce potvrdí. Platba se špatným nebo chybějícím
    symbolem zůstane nespárovaná a správce ji přiřadí ručně.
@@ -137,12 +140,12 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
 
 ## 5. Co je v pilotu vypnuté
 
-| Co | Jak | Zapnutí |
-|---|---|---|
-| AI návrhy (atributy, texty, moderace, shrnutí) | `FEATURE_FLAGS` v `.env.prod`, případně prázdné `LLM_BASE_URL` | backoffice → flagy |
-| Rizikové skóre nájmu | flag `portfolio.risk`, mimo vývoj vypnutý: nic se nepočítá, neukládá ani nezobrazuje | `FEATURE_FLAGS=portfolio.risk` nebo backoffice; nejdřív Q-RISK-1 |
-| Ověření telefonu | `PHONE_VERIFICATION=false` (chybí SMS brána) | po dodání brány |
-| Propojení banky přes open banking | pilot nahrává výpisy; `BANK_PROVIDER` zůstává `mock`, tlačítko „Propojit banku“ proto nepoužívat | po výběru poskytovatele (OQ-21) |
+| Co                                             | Jak                                                                                              | Zapnutí                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| AI návrhy (atributy, texty, moderace, shrnutí) | `FEATURE_FLAGS` v `.env.prod`, případně prázdné `LLM_BASE_URL`                                   | backoffice → flagy                                               |
+| Rizikové skóre nájmu                           | flag `portfolio.risk`, mimo vývoj vypnutý: nic se nepočítá, neukládá ani nezobrazuje             | `FEATURE_FLAGS=portfolio.risk` nebo backoffice; nejdřív Q-RISK-1 |
+| Ověření telefonu                               | `PHONE_VERIFICATION=false` (chybí SMS brána)                                                     | po dodání brány                                                  |
+| Propojení banky přes open banking              | pilot nahrává výpisy; `BANK_PROVIDER` zůstává `mock`, tlačítko „Propojit banku“ proto nepoužívat | po výběru poskytovatele (OQ-21)                                  |
 
 ## 6. Zkouška na syntetických datech
 
@@ -159,7 +162,31 @@ nájmů), bez specifického symbolu, špatný variabilní symbol, částečná p
 symbolu, nezaplaceno, přeplatek; k tomu dvě odchozí platby.
 
 Totéž běží v testech při každém PR: `TestPilotRehearsal` (mock banka), `TestPilotRehearsalCLI`
-(příkazy operátora) a `TestSynthStatementThroughImport` (výpis ze souboru).
+(příkazy operátora pod běhovou rolí) a `TestSynthStatementThroughImport` (výpis ze souboru).
+
+Zkouška na QA 18. 12. 2026 (60 nájmů, 84 nájemníků, převzetí k 1. 12.; zátěž stroje 5 až 9):
+
+| Krok                             | Výsledek                                                | Čas  |
+| -------------------------------- | ------------------------------------------------------- | ---- |
+| `leases import --dry-run`        | 60 nájmů v pořádku, nic zapsáno                         | 22 s |
+| `leases import`                  | 60 nájmů, 60 předpisů za prosinec, 11 počátečních dluhů | 14 s |
+| `bank import --dry-run`          | 74 pohybů, stejný rozpad jako naostro                   | 3 s  |
+| `bank import`                    | 72 příchozích: 30 spárováno, 33 návrhů, 9 nespárováno   | 2 s  |
+| `bank import` (týž soubor znovu) | 74 duplicit, nic nového                                 | 1 s  |
+
+Samo se spárovalo 30 ze 72 příchozích plateb (42 %): všechny platby se správným variabilním symbolem
+a částkou (24) a všechny bez specifického symbolu (6), žádná chybně. 33 plateb (46 %) čeká jako návrh
+na potvrzení: 24 se správným symbolem a jinou částkou (částečné platby a přeplatky), 9 podle částky
+a data bez použitelného symbolu. 9 plateb (12 %) zůstalo nespárovaných. Syntetický výpis je záměrně
+horší než skutečný: správně platí jen polovina nájmů a nájmy s více nájemníky vycházejí na
+problémové způsoby placení.
+
+Po importu se spouští životní cyklus každého nájmu (upomínky, prodlužování předpisů). Na QA se 60
+startů naráz nevešlo do časového limitu: 42 z nich potřebovalo víc pokusů (až pět) a poslední doběhl
+8 minut po importu. Nic se neztratí, jen s kontrolou upomínek počkej, až bude fronta prázdná.
+
+Upomínky a rent roll na QA zkouška neověřila: první upomínka syntetických nájmů vychází až na další
+dny a rent roll chce přihlášeného člena organizace. Obojí kryjí testy výše.
 
 ## 7. Když se něco pokazí
 
@@ -178,5 +205,9 @@ Totéž běží v testech při každém PR: `TestPilotRehearsal` (mock banka), `
 - Platba zaúčtovaná před `cutover_on` se může spárovat sama na první sledovaný měsíc: první výpis
   po importu nahraj až od dne převzetí.
 - Import operátorem (`terractl`) nemá v auditu jméno uživatele, jen zdroj `terractl`.
+- Import nanečisto ukáže u nájmu bez vlastního variabilního symbolu číslo, které ostrý import
+  nepřidělí (nanečisto spotřebuje čísla z řady). Nájemníkům sděl až symbol z ostrého importu.
+- Upomínka, jejíž den už minul o víc než 12 hodin, se neposílá. Nájem převzatý po splatnosti
+  běžícího měsíce tak za ten měsíc upomínku nedostane; dluh je vidět v rent rollu.
 - Sken smlouvy nejde smazat, jen nahradit novějším.
 - Mobilní aplikace: obrazovka portfolia s vypnutým skóre není vyzkoušená.
