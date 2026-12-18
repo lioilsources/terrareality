@@ -40,6 +40,12 @@ func main() {
 			fail(err)
 		}
 		defer pool.Close()
+		// The platform kit keeps its own schema version table. The runtime role cannot
+		// create it, and terractl on a deployed stack runs as that role: without this
+		// every terractl command that checks the schema failed there.
+		if err := db.Migrate(ctx, pool); err != nil {
+			fail(err)
+		}
 		if err := jobs.MigrateRiver(ctx, pool); err != nil {
 			fail(err)
 		}
