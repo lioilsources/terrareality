@@ -115,6 +115,16 @@
 									class={field}
 								/></label
 							>
+							<label class="grid gap-1" title={m.lease_invite_language_hint()}
+								>{m.lease_invite_language()}<select name="locale" class={field}>
+									<option value="cs" selected={detail.tenant_locale === 'cs'}
+										>{m.lang_name_cs()}</option
+									>
+									<option value="en" selected={detail.tenant_locale === 'en'}
+										>{m.lang_name_en()}</option
+									>
+								</select></label
+							>
 							<Button type="submit" variant={p.invited_at ? 'secondary' : 'primary'}
 								>{p.invited_at ? m.lease_invite_resend() : m.lease_invite()}</Button
 							>

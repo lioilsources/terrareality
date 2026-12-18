@@ -101,6 +101,25 @@ type ImportInput struct {
 	CutoverOn      *time.Time // nil: DefaultCutover
 	DepositHeld    bool       // the landlord holds the deposit already
 	VariableSymbol string     // the tenants' existing symbol ("" = the lease code)
+	TenantLocale   string     // language of messages to the tenants ("" = the organization's)
+}
+
+// localePtr is the stored form of an optional language ("" = not set).
+func localePtr(l string) *string {
+	if l == "" {
+		return nil
+	}
+	return &l
+}
+
+// tenantLocale is the language of a message to a tenant of the lease who
+// has no account (an account has its own): the lease's, else the
+// organization's, cs when neither can be read.
+func tenantLocale(ctx context.Context, q *db.Queries, leaseID uuid.UUID) string {
+	if l, err := q.LeaseTenantLocale(ctx, leaseID); err == nil && org.ValidLocale(l) {
+		return l
+	}
+	return "cs"
 }
 
 // DefaultCutover is the first day of the month after today, or the start
@@ -126,6 +145,10 @@ func ValidateImport(in *ImportInput, depositMaxMonths int32, today time.Time) er
 	in.Lease.PropertyAddress = strings.TrimSpace(in.Lease.PropertyAddress)
 	if in.Lease.PropertyAddress == "" {
 		return invalid("address_required", "enter the address of the flat")
+	}
+	in.TenantLocale = strings.ToLower(strings.TrimSpace(in.TenantLocale))
+	if in.TenantLocale != "" && !org.ValidLocale(in.TenantLocale) {
+		return invalid("invalid_locale", "the language of the tenants must be cs or en")
 	}
 	if len(in.Parties) == 0 {
 		return invalid("tenant_required", "add at least one tenant")
@@ -326,7 +349,7 @@ func (s *Service) importLease(ctx context.Context, q *db.Queries, tx pgx.Tx, jur
 		EndsOn: date(in.Lease.EndsOn), RentAmount: in.Lease.Rent, ServicesAmount: in.Lease.Services,
 		DepositAmount: in.Lease.Deposit, DueDay: in.Lease.DueDay, NoticeMonths: in.Lease.NoticeMonths,
 		PayeeIban: in.Lease.PayeeIBAN, PayeeName: in.Lease.PayeeName, CreatedBy: actor, CutoverOn: date(&cut),
-		VariableSymbol: vs, DepositHeld: in.DepositHeld})
+		VariableSymbol: vs, DepositHeld: in.DepositHeld, TenantLocale: localePtr(in.TenantLocale)})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "leases_org_variable_symbol" {
 		return uuid.Nil, errSymbolTaken(in.VariableSymbol)
@@ -541,8 +564,13 @@ func (s *Service) cancelImport(ctx context.Context, q *db.Queries, l db.Lease, a
 // tenant portal: it stores the (corrected) e-mail, marks the party invited
 // and e-mails the link. The party is linked to an account only when its
 // holder signs in with this verified address (ClaimLeaseParties); until
-// then the tenant gets no reminders.
-func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, leaseID, partyID uuid.UUID, email string) error {
+// then the tenant gets no reminders. The invitation is written in locale
+// when the landlord chose one (it becomes the language of the lease), else
+// in the language of the lease, else in the organization's (tenantLocale).
+func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, leaseID, partyID uuid.UUID, email, locale string) error {
+	if locale != "" && !org.ValidLocale(locale) {
+		return invalid("invalid_locale", "the language must be cs or en")
+	}
 	a, err := s.access(ctx, p, leaseID)
 	if err != nil {
 		return err
@@ -587,8 +615,17 @@ func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, lea
 		if n == 0 {
 			return apperr.Conflict("party_linked", "this tenant already uses the tenant portal")
 		}
+		if locale != "" && (a.Lease.TenantLocale == nil || *a.Lease.TenantLocale != locale) {
+			if err := q.SetLeaseTenantLocale(ctx, db.SetLeaseTenantLocaleParams{ID: leaseID, TenantLocale: &locale}); err != nil {
+				return err
+			}
+		}
+		lang, err := q.LeaseTenantLocale(ctx, leaseID)
+		if err != nil {
+			return err
+		}
 		if _, err := appendEvent(ctx, q, a.Lease, "party_invited", &p.UserID, map[string]any{"party_id": partyID,
-			"role": party.Role}); err != nil {
+			"role": party.Role, "locale": lang}); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, q, audit.Event{OrgID: &orgID, Entity: "lease", EntityID: &leaseID,
@@ -602,7 +639,7 @@ func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, lea
 		if err := platformdb.Elevate(ctx, tx); err != nil {
 			return err
 		}
-		m, err := s.Mail.Render(notify.Email, email, "cs", "lease_invitation", map[string]any{"Name": party.Name,
+		m, err := s.Mail.Render(notify.Email, email, lang, "lease_invitation", map[string]any{"Name": party.Name,
 			"Landlord": a.Lease.PayeeName, "Address": a.Lease.PropertyAddress, "Email": email,
 			"Link": s.WebBaseURL + "/smlouvy/" + leaseID.String()})
 		if err != nil {

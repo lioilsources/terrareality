@@ -102,7 +102,7 @@ const createOrganization = `-- name: CreateOrganization :one
 
 INSERT INTO organizations (kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at
+RETURNING id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at, tenant_locale
 `
 
 type CreateOrganizationParams struct {
@@ -136,6 +136,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.TenantLocale,
 	)
 	return i, err
 }
@@ -226,7 +227,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (M
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at FROM organizations WHERE id = $1 AND deleted_at IS NULL
+SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at, tenant_locale FROM organizations WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error) {
@@ -243,12 +244,13 @@ func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organizati
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.TenantLocale,
 	)
 	return i, err
 }
 
 const getPersonalOrganization = `-- name: GetPersonalOrganization :one
-SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at FROM organizations WHERE personal_owner_id = $1
+SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at, tenant_locale FROM organizations WHERE personal_owner_id = $1
 `
 
 func (q *Queries) GetPersonalOrganization(ctx context.Context, personalOwnerID *uuid.UUID) (Organization, error) {
@@ -265,6 +267,7 @@ func (q *Queries) GetPersonalOrganization(ctx context.Context, personalOwnerID *
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.TenantLocale,
 	)
 	return i, err
 }
@@ -340,7 +343,7 @@ func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembe
 }
 
 const listMyOrganizations = `-- name: ListMyOrganizations :many
-SELECT o.id, o.kind, o.name, o.registration_no, o.vat_no, o.jurisdiction_code, o.personal_owner_id, o.created_at, o.updated_at, o.deleted_at, m.role FROM organizations o
+SELECT o.id, o.kind, o.name, o.registration_no, o.vat_no, o.jurisdiction_code, o.personal_owner_id, o.created_at, o.updated_at, o.deleted_at, o.tenant_locale, m.role FROM organizations o
 JOIN memberships m ON m.org_id = o.id
 WHERE m.user_id = $1 AND o.deleted_at IS NULL
 ORDER BY (o.kind = 'personal') DESC, o.name
@@ -357,6 +360,7 @@ type ListMyOrganizationsRow struct {
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at"`
+	TenantLocale     string     `json:"tenant_locale"`
 	Role             string     `json:"role"`
 }
 
@@ -380,6 +384,7 @@ func (q *Queries) ListMyOrganizations(ctx context.Context, userID uuid.UUID) ([]
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.TenantLocale,
 			&i.Role,
 		); err != nil {
 			return nil, err
@@ -506,6 +511,20 @@ func (q *Queries) RevokeOpenInvitationsForEmail(ctx context.Context, arg RevokeO
 	return err
 }
 
+const setOrganizationTenantLocale = `-- name: SetOrganizationTenantLocale :exec
+UPDATE organizations SET tenant_locale = $2 WHERE id = $1
+`
+
+type SetOrganizationTenantLocaleParams struct {
+	ID           uuid.UUID `json:"id"`
+	TenantLocale string    `json:"tenant_locale"`
+}
+
+func (q *Queries) SetOrganizationTenantLocale(ctx context.Context, arg SetOrganizationTenantLocaleParams) error {
+	_, err := q.db.Exec(ctx, setOrganizationTenantLocale, arg.ID, arg.TenantLocale)
+	return err
+}
+
 const softDeleteOrganization = `-- name: SoftDeleteOrganization :exec
 UPDATE organizations SET deleted_at = now() WHERE id = $1
 `
@@ -534,9 +553,10 @@ func (q *Queries) UpdateMembershipRole(ctx context.Context, arg UpdateMembership
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one
-UPDATE organizations SET name = $2, registration_no = $3, vat_no = $4
+UPDATE organizations SET name = $2, registration_no = $3, vat_no = $4,
+  tenant_locale = coalesce($5, tenant_locale)
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at
+RETURNING id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at, tenant_locale
 `
 
 type UpdateOrganizationParams struct {
@@ -544,6 +564,7 @@ type UpdateOrganizationParams struct {
 	Name           string    `json:"name"`
 	RegistrationNo *string   `json:"registration_no"`
 	VatNo          *string   `json:"vat_no"`
+	TenantLocale   *string   `json:"tenant_locale"`
 }
 
 func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
@@ -552,6 +573,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		arg.Name,
 		arg.RegistrationNo,
 		arg.VatNo,
+		arg.TenantLocale,
 	)
 	var i Organization
 	err := row.Scan(
@@ -565,6 +587,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.TenantLocale,
 	)
 	return i, err
 }

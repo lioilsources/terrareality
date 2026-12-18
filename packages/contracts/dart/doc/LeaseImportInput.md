@@ -25,6 +25,7 @@ Name | Type | Description | Notes
 **unitLabel** | **String** |  | [optional] 
 **cutoverOn** | [**DateTime**](DateTime.md) | Payments are tracked from this day (default: the first day of next month). | [optional] 
 **variableSymbol** | **String** | The tenants' existing variable symbol (leading zeros are dropped). | [optional] 
+**tenantLocale** | [**UserLocale**](UserLocale.md) |  | [optional] 
 **parties** | [**List<LeaseImportPartyInput>**](LeaseImportPartyInput.md) |  | [default to const []]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

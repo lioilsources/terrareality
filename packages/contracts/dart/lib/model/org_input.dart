@@ -17,6 +17,7 @@ class OrgInput {
     this.registrationNo,
     this.vatNo,
     this.jurisdictionCode,
+    this.tenantLocale,
   });
 
   String name;
@@ -45,12 +46,21 @@ class OrgInput {
   ///
   String? jurisdictionCode;
 
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  UserLocale? tenantLocale;
+
   @override
   bool operator ==(Object other) => identical(this, other) || other is OrgInput &&
     other.name == name &&
     other.registrationNo == registrationNo &&
     other.vatNo == vatNo &&
-    other.jurisdictionCode == jurisdictionCode;
+    other.jurisdictionCode == jurisdictionCode &&
+    other.tenantLocale == tenantLocale;
 
   @override
   int get hashCode =>
@@ -58,10 +68,11 @@ class OrgInput {
     (name.hashCode) +
     (registrationNo == null ? 0 : registrationNo!.hashCode) +
     (vatNo == null ? 0 : vatNo!.hashCode) +
-    (jurisdictionCode == null ? 0 : jurisdictionCode!.hashCode);
+    (jurisdictionCode == null ? 0 : jurisdictionCode!.hashCode) +
+    (tenantLocale == null ? 0 : tenantLocale!.hashCode);
 
   @override
-  String toString() => 'OrgInput[name=$name, registrationNo=$registrationNo, vatNo=$vatNo, jurisdictionCode=$jurisdictionCode]';
+  String toString() => 'OrgInput[name=$name, registrationNo=$registrationNo, vatNo=$vatNo, jurisdictionCode=$jurisdictionCode, tenantLocale=$tenantLocale]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -80,6 +91,11 @@ class OrgInput {
       json[r'jurisdiction_code'] = this.jurisdictionCode;
     } else {
       json[r'jurisdiction_code'] = null;
+    }
+    if (this.tenantLocale != null) {
+      json[r'tenant_locale'] = this.tenantLocale;
+    } else {
+      json[r'tenant_locale'] = null;
     }
     return json;
   }
@@ -107,6 +123,7 @@ class OrgInput {
         registrationNo: mapValueOfType<String>(json, r'registration_no'),
         vatNo: mapValueOfType<String>(json, r'vat_no'),
         jurisdictionCode: mapValueOfType<String>(json, r'jurisdiction_code'),
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale']),
       );
     }
     return null;

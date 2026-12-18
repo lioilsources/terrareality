@@ -19,6 +19,7 @@ class Organization {
     this.registrationNo,
     this.vatNo,
     required this.jurisdictionCode,
+    required this.tenantLocale,
     required this.createdAt,
   });
 
@@ -46,6 +47,8 @@ class Organization {
 
   String jurisdictionCode;
 
+  UserLocale tenantLocale;
+
   DateTime createdAt;
 
   @override
@@ -56,6 +59,7 @@ class Organization {
     other.registrationNo == registrationNo &&
     other.vatNo == vatNo &&
     other.jurisdictionCode == jurisdictionCode &&
+    other.tenantLocale == tenantLocale &&
     other.createdAt == createdAt;
 
   @override
@@ -67,10 +71,11 @@ class Organization {
     (registrationNo == null ? 0 : registrationNo!.hashCode) +
     (vatNo == null ? 0 : vatNo!.hashCode) +
     (jurisdictionCode.hashCode) +
+    (tenantLocale.hashCode) +
     (createdAt.hashCode);
 
   @override
-  String toString() => 'Organization[id=$id, kind=$kind, name=$name, registrationNo=$registrationNo, vatNo=$vatNo, jurisdictionCode=$jurisdictionCode, createdAt=$createdAt]';
+  String toString() => 'Organization[id=$id, kind=$kind, name=$name, registrationNo=$registrationNo, vatNo=$vatNo, jurisdictionCode=$jurisdictionCode, tenantLocale=$tenantLocale, createdAt=$createdAt]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -88,6 +93,7 @@ class Organization {
       json[r'vat_no'] = null;
     }
       json[r'jurisdiction_code'] = this.jurisdictionCode;
+      json[r'tenant_locale'] = this.tenantLocale;
       json[r'created_at'] = this.createdAt.toUtc().toIso8601String();
     return json;
   }
@@ -117,6 +123,7 @@ class Organization {
         registrationNo: mapValueOfType<String>(json, r'registration_no'),
         vatNo: mapValueOfType<String>(json, r'vat_no'),
         jurisdictionCode: mapValueOfType<String>(json, r'jurisdiction_code')!,
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale'])!,
         createdAt: mapDateTime(json, r'created_at', r'')!,
       );
     }
@@ -169,6 +176,7 @@ class Organization {
     'kind',
     'name',
     'jurisdiction_code',
+    'tenant_locale',
     'created_at',
   };
 }

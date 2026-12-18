@@ -465,7 +465,7 @@ func (q *Queries) FailSuggestion(ctx context.Context, arg FailSuggestionParams) 
 
 const findDemoOrganization = `-- name: FindDemoOrganization :one
 
-SELECT o.id, o.kind, o.name, o.registration_no, o.vat_no, o.jurisdiction_code, o.personal_owner_id, o.created_at, o.updated_at, o.deleted_at FROM organizations o
+SELECT o.id, o.kind, o.name, o.registration_no, o.vat_no, o.jurisdiction_code, o.personal_owner_id, o.created_at, o.updated_at, o.deleted_at, o.tenant_locale FROM organizations o
 WHERE o.kind = 'company' AND o.name = $1 AND o.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id)
 ORDER BY o.created_at LIMIT 1
@@ -487,6 +487,7 @@ func (q *Queries) FindDemoOrganization(ctx context.Context, name string) (Organi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.TenantLocale,
 	)
 	return i, err
 }

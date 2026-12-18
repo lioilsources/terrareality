@@ -24,6 +24,7 @@ class LeaseDetail {
     required this.depositHeld,
     this.contractScanUrl,
     this.importCancellable,
+    required this.tenantLocale,
     this.clauses = const [],
     this.changeRequest,
     this.parties = const [],
@@ -69,6 +70,8 @@ class LeaseDetail {
   ///
   bool? importCancellable;
 
+  UserLocale tenantLocale;
+
   List<String> clauses;
 
   ///
@@ -101,6 +104,7 @@ class LeaseDetail {
     other.depositHeld == depositHeld &&
     other.contractScanUrl == contractScanUrl &&
     other.importCancellable == importCancellable &&
+    other.tenantLocale == tenantLocale &&
     _deepEquality.equals(other.clauses, clauses) &&
     other.changeRequest == changeRequest &&
     _deepEquality.equals(other.parties, parties) &&
@@ -122,6 +126,7 @@ class LeaseDetail {
     (depositHeld.hashCode) +
     (contractScanUrl == null ? 0 : contractScanUrl!.hashCode) +
     (importCancellable == null ? 0 : importCancellable!.hashCode) +
+    (tenantLocale.hashCode) +
     (clauses.hashCode) +
     (changeRequest == null ? 0 : changeRequest!.hashCode) +
     (parties.hashCode) +
@@ -130,7 +135,7 @@ class LeaseDetail {
     (signProviders.hashCode);
 
   @override
-  String toString() => 'LeaseDetail[lease=$lease, landlordView=$landlordView, payeeIban=$payeeIban, payeeName=$payeeName, dueDay=$dueDay, noticeMonths=$noticeMonths, depositAmount=$depositAmount, servicesAmount=$servicesAmount, depositHeld=$depositHeld, contractScanUrl=$contractScanUrl, importCancellable=$importCancellable, clauses=$clauses, changeRequest=$changeRequest, parties=$parties, documents=$documents, totalDebt=$totalDebt, signProviders=$signProviders]';
+  String toString() => 'LeaseDetail[lease=$lease, landlordView=$landlordView, payeeIban=$payeeIban, payeeName=$payeeName, dueDay=$dueDay, noticeMonths=$noticeMonths, depositAmount=$depositAmount, servicesAmount=$servicesAmount, depositHeld=$depositHeld, contractScanUrl=$contractScanUrl, importCancellable=$importCancellable, tenantLocale=$tenantLocale, clauses=$clauses, changeRequest=$changeRequest, parties=$parties, documents=$documents, totalDebt=$totalDebt, signProviders=$signProviders]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -153,6 +158,7 @@ class LeaseDetail {
     } else {
       json[r'import_cancellable'] = null;
     }
+      json[r'tenant_locale'] = this.tenantLocale;
       json[r'clauses'] = this.clauses;
     if (this.changeRequest != null) {
       json[r'change_request'] = this.changeRequest;
@@ -196,6 +202,7 @@ class LeaseDetail {
         depositHeld: mapValueOfType<bool>(json, r'deposit_held')!,
         contractScanUrl: mapValueOfType<String>(json, r'contract_scan_url'),
         importCancellable: mapValueOfType<bool>(json, r'import_cancellable'),
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale'])!,
         clauses: json[r'clauses'] is Iterable
             ? (json[r'clauses'] as Iterable).cast<String>().toList(growable: false)
             : const [],
@@ -260,6 +267,7 @@ class LeaseDetail {
     'deposit_amount',
     'services_amount',
     'deposit_held',
+    'tenant_locale',
     'clauses',
     'parties',
     'documents',

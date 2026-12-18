@@ -381,6 +381,7 @@ type Lease struct {
 	VariableSymbol   *string     `json:"variable_symbol"`
 	DepositHeld      bool        `json:"deposit_held"`
 	ContractMediaID  *uuid.UUID  `json:"contract_media_id"`
+	TenantLocale     *string     `json:"tenant_locale"`
 }
 
 type LeaseDocument struct {
@@ -690,6 +691,7 @@ type Organization struct {
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at"`
+	TenantLocale     string     `json:"tenant_locale"`
 }
 
 type PaymentLink struct {

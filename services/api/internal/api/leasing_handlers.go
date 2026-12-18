@@ -67,6 +67,9 @@ func importInput(b gen.LeaseImportInput) leasing.ImportInput {
 	if b.VariableSymbol != nil {
 		in.VariableSymbol = *b.VariableSymbol
 	}
+	if b.TenantLocale != nil {
+		in.TenantLocale = string(*b.TenantLocale)
+	}
 	for _, p := range b.Parties {
 		pi := leasing.ImportParty{PartyInput: leasing.PartyInput{Name: p.Name, Role: string(p.Role)}}
 		if p.Email != nil {
@@ -142,6 +145,7 @@ func (s *Server) leaseDetail(ctx context.Context, p *auth.Principal, id uuid.UUI
 	if out.Clauses == nil {
 		out.Clauses = []string{}
 	}
+	out.TenantLocale = gen.UserLocale(d.TenantLocale)
 	if d.Landlord && leasing.ImportCancellable(l) && d.Paid == 0 {
 		yes := true
 		out.ImportCancellable = &yes
@@ -242,11 +246,14 @@ func (s *Server) InviteLeaseParty(ctx context.Context, r gen.InviteLeasePartyReq
 	if err != nil {
 		return nil, err
 	}
-	email := ""
+	email, locale := "", ""
 	if r.Body != nil && r.Body.Email != nil {
 		email = string(*r.Body.Email)
 	}
-	if err := s.Leases.InviteParty(ctx, p, r.OrgId, r.LeaseId, r.PartyId, email); err != nil {
+	if r.Body != nil && r.Body.Locale != nil {
+		locale = string(*r.Body.Locale)
+	}
+	if err := s.Leases.InviteParty(ctx, p, r.OrgId, r.LeaseId, r.PartyId, email, locale); err != nil {
 		return nil, err
 	}
 	d, err := s.leaseDetail(ctx, p, r.LeaseId)

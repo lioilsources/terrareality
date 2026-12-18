@@ -12,9 +12,13 @@ SELECT * FROM organizations WHERE id = $1 AND deleted_at IS NULL;
 SELECT * FROM organizations WHERE personal_owner_id = $1;
 
 -- name: UpdateOrganization :one
-UPDATE organizations SET name = $2, registration_no = $3, vat_no = $4
+UPDATE organizations SET name = $2, registration_no = $3, vat_no = $4,
+  tenant_locale = coalesce(sqlc.narg(tenant_locale), tenant_locale)
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
+
+-- name: SetOrganizationTenantLocale :exec
+UPDATE organizations SET tenant_locale = $2 WHERE id = $1;
 
 -- name: SoftDeleteOrganization :exec
 UPDATE organizations SET deleted_at = now() WHERE id = $1;

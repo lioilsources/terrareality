@@ -2259,9 +2259,11 @@ paths:
       summary: Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
       description: |
         Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they
-        sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`,
-        409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`,
-        422 `invalid_email`.
+        sign in with this verified address; only then do they get payment reminders. The invitation is written in
+        `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the
+        organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors:
+        409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal),
+        404 `party_not_found`, 422 `invalid_email`.
       requestBody:
         required: false
         content:
@@ -2270,6 +2272,7 @@ paths:
               type: object
               properties:
                 email: { type: string, format: email }
+                locale: { $ref: "#/components/schemas/UserLocale" }
       responses:
         "200":
           description: Invited
@@ -3712,7 +3715,7 @@ components:
     # --- orgs
     Organization:
       type: object
-      required: [id, kind, name, jurisdiction_code, created_at]
+      required: [id, kind, name, jurisdiction_code, tenant_locale, created_at]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [personal, company] }
@@ -3720,6 +3723,8 @@ components:
         registration_no: { type: string }
         vat_no: { type: string }
         jurisdiction_code: { type: string }
+        # Language of the messages to tenants who have no account yet (invitations), unless their lease has its own.
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         created_at: { type: string, format: date-time }
     OrgMembership:
       type: object
@@ -3735,6 +3740,8 @@ components:
         registration_no: { type: string, pattern: '^[0-9]{6,10}$' }
         vat_no: { type: string, maxLength: 20 }
         jurisdiction_code: { type: string, pattern: '^[A-Z]{2}$' }
+        # Unchanged when omitted (cs for a new organization).
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
     Member:
       type: object
       required: [user_id, display_name, role, verification_level, joined_at]
@@ -4843,6 +4850,8 @@ components:
         unit_label: { type: string, maxLength: 120 }
         cutover_on: { type: string, format: date, description: "Payments are tracked from this day (default: the first day of next month)." }
         variable_symbol: { type: string, pattern: "^[0-9]{1,10}$", description: "The tenants' existing variable symbol (leading zeros are dropped)." }
+        # Language of the messages to the tenants of this lease (default: the organization's).
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         parties: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/LeaseImportPartyInput" } }
     LeaseSummary:
       type: object
@@ -4916,7 +4925,7 @@ components:
         sibling of the landlord or the spouse.
     LeaseDetail:
       type: object
-      required: [lease, parties, documents, landlord_view, payee_iban, payee_name, due_day, notice_months, deposit_amount, services_amount, deposit_held, clauses, total_debt, sign_providers]
+      required: [lease, parties, documents, landlord_view, payee_iban, payee_name, due_day, notice_months, deposit_amount, services_amount, deposit_held, tenant_locale, clauses, total_debt, sign_providers]
       properties:
         lease: { $ref: "#/components/schemas/LeaseSummary" }
         landlord_view: { type: boolean }
@@ -4929,6 +4938,8 @@ components:
         deposit_held: { type: boolean, description: "Imported lease: the landlord collected the deposit before the cutover (not scheduled)." }
         contract_scan_url: { type: string, description: "Imported lease: short-lived download link of the paper contract's scan." }
         import_cancellable: { type: boolean, description: "Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport)." }
+        # Language of the messages to tenants who have no account yet (invitations): the lease's own, else the organization's. A tenant with an account gets their account's language.
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         clauses: { type: array, items: { type: string } }
         change_request: { type: string }
         parties: { type: array, items: { $ref: "#/components/schemas/LeaseParty" } }

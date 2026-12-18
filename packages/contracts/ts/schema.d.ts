@@ -2218,9 +2218,11 @@ export interface paths {
         /**
          * Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
          * @description Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they
-         *     sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`,
-         *     409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`,
-         *     422 `invalid_email`.
+         *     sign in with this verified address; only then do they get payment reminders. The invitation is written in
+         *     `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the
+         *     organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors:
+         *     409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal),
+         *     404 `party_not_found`, 422 `invalid_email`.
          */
         post: operations["inviteLeaseParty"];
         delete?: never;
@@ -3495,6 +3497,7 @@ export interface components {
             registration_no?: string;
             vat_no?: string;
             jurisdiction_code: string;
+            tenant_locale: components["schemas"]["UserLocale"];
             /** Format: date-time */
             created_at: string;
         };
@@ -3507,6 +3510,7 @@ export interface components {
             registration_no?: string;
             vat_no?: string;
             jurisdiction_code?: string;
+            tenant_locale?: components["schemas"]["UserLocale"];
         };
         Member: {
             /** Format: uuid */
@@ -4781,6 +4785,7 @@ export interface components {
             cutover_on?: string;
             /** @description The tenants' existing variable symbol (leading zeros are dropped). */
             variable_symbol?: string;
+            tenant_locale?: components["schemas"]["UserLocale"];
             parties: components["schemas"]["LeaseImportPartyInput"][];
         };
         LeaseSummary: {
@@ -4896,6 +4901,7 @@ export interface components {
             contract_scan_url?: string;
             /** @description Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport). */
             import_cancellable?: boolean;
+            tenant_locale: components["schemas"]["UserLocale"];
             clauses: string[];
             change_request?: string;
             parties: components["schemas"]["LeaseParty"][];
@@ -9109,6 +9115,7 @@ export interface operations {
                 "application/json": {
                     /** Format: email */
                     email?: string;
+                    locale?: components["schemas"]["UserLocale"];
                 };
             };
         };
