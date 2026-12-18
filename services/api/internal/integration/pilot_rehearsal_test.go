@@ -151,13 +151,13 @@ func TestPilotRehearsal(t *testing.T) {
 		case "no-ss":
 			tx.SpecificSymbol = ""
 		case "wrong-vs":
-			tx.VariableSymbol, tx.SpecificSymbol = "999", ""
+			tx.VariableSymbol, tx.SpecificSymbol = "9999999999", "" // no lease pays with it
 		case "partial":
-			tx.Amount = s.amount / 2
+			tx.Amount = s.amount/2 + 1 // an odd haléř: no share has this amount
 		case "no-vs":
 			tx.VariableSymbol, tx.SpecificSymbol = "", ""
 		case "excess":
-			tx.Amount = s.amount + 10_000
+			tx.Amount = s.amount + 10_001
 		case "unpaid":
 			unpaid = s
 			continue
@@ -286,8 +286,9 @@ func TestPilotRehearsal(t *testing.T) {
 	}
 	act := &leasing.Activities{S: e.leases}
 	for _, stage := range []string{"overdue", "escalation"} {
-		if n, err := act.Remind(ctx, unpaid.lease, unpaid.due, stage); err != nil || n != unpaid.tenants {
-			t.Fatalf("%s reminder: %d unpaid of %d, %v", stage, n, unpaid.tenants, err)
+		// Every tenant's share of the rent is unpaid (and whatever else fell due that day).
+		if n, err := act.Remind(ctx, unpaid.lease, unpaid.due, stage); err != nil || n < unpaid.tenants {
+			t.Fatalf("%s reminder: %d unpaid, %d tenants, %v", stage, n, unpaid.tenants, err)
 		}
 	}
 	if n := count(`SELECT count(*) FROM lease_events WHERE lease_id = $1 AND kind = 'payment_escalated'`, unpaid.lease); n != 1 {
