@@ -179,3 +179,57 @@ Drafts live in `packages/attributes/legal/{cs,en}/` (terms, privacy, cookies, ds
 - **Q-GDPR-6 Data protection officer.** The privacy policy has a DPO contact placeholder. Is a DPO
   mandatory (Art. 37: large-scale regular monitoring through the lease risk score and payment matching?),
   or is a privacy contact enough?
+
+## Pilot: one property manager with existing leases (M9, M10)
+
+Brief for counsel with a proposed answer to each item and a draft DPA: `docs/legal/pilot-brief.md` (it also
+covers Q-LEASE-5 and Q-GDPR-2…6). Nothing in the brief is approved.
+
+- **Q-GDPR-7 Property manager acting for owners.** The pilot customer is a property manager with about 60
+  paper leases. Q-LEASE-5 and Q-LEGAL-1 assume "landlord = controller, operator = processor". A manager who
+  runs leases for the owners of the flats (mandate or management contract) may instead be the owners'
+  processor, which makes the operator a sub-processor (art. 28(2) and (4)), or a controller of its own.
+  Questions: (a) which facts decide the manager's role (party to the lease, holder of the account that
+  receives the rent, who chose the tool); (b) who signs the DPA with the operator, and does the manager need
+  the owners' written authorisation first; (c) who then owes the tenants the information under art. 13/14.
+  Proposal: the manager declares its role in the DPA (two alternative clauses); as the owners' processor it
+  confirms their authorisation and the operator signs as sub-processor. Status: open.
+- **Q-GDPR-8 Third parties in bank data.** Matching reads every transaction of the landlord's connected
+  account (open banking) or of an uploaded statement file (M10): date, amount, symbols, counterparty account
+  and name, message. Payers who are not tenants and payments unrelated to rent are stored too; the audit log
+  keeps only the file name, its SHA-256 and counts. Questions: (a) the lawful basis for the data of
+  third-party payers (the landlord's legitimate interest in identifying incoming payments, art. 6(1)(f)?) and
+  whether art. 14(5)(b) covers the information duty toward them; (b) minimisation: must outgoing and
+  unmatched transactions be dropped, or deleted after a period; (c) may a landlord upload the statement of an
+  account that also serves private or other business payments. Proposal: keep incoming transactions only,
+  delete unmatched ones after 90 days except for a fingerprint against re-import, recommend a dedicated rent
+  account. Nothing is deleted automatically today. Status: open.
+- **Q-GDPR-9 Content of contract scans.** A landlord may attach a scan (PDF, JPEG or PNG, up to 20 MB) of the
+  paper contract to an imported lease. Paper leases often carry birth numbers, identity card numbers, members
+  of the household or a guarantor, and sometimes a copy of an identity document. The scan is stored as
+  uploaded; a newer scan replaces it as the lease's contract scan, the earlier file stays among the lease
+  documents and the landlord has no delete operation. Questions: (a) may the operator store whatever the scan
+  contains on the controller's instruction, or must the upload be limited (no copies of identity documents,
+  birth numbers blacked out; act on identity cards, § 13c of act no. 133/2000 Sb.); (b) is a warning at upload
+  plus a DPA clause enough; (c) must the landlord be able to delete a scan. Proposal: lease documents only,
+  warning at upload and a DPA clause, deletion by the operator on request until the product offers it.
+  Status: open.
+- **Q-GDPR-10 Deletion or return when the processing ends, and wrong imports.** Lease events (hash chain) and
+  ledger entries are append-only for the application; a wrongly imported lease without payments is cancelled,
+  not deleted (state `cancelled`, reason in the event log and the audit log); backups keep data for their
+  retention. Art. 28(3)(g) requires deletion or return at the end of the service. Questions: (a) what must be
+  deleted when a landlord leaves (end of the pilot) and by when, and may the operator keep its own audit trail
+  of instructions as a controller; (b) how long may a cancelled import keep the name and e-mail of a person
+  entered by mistake; (c) is pseudonymising the mutable records, while the hash chain keeps payloads without
+  names (Q-LEASE-3), deletion in the sense of art. 28(3)(g). Proposal: export within 30 days, deletion by an
+  operator procedure within a further 30 days, backups expire on their own schedule; cancelled imports are
+  pseudonymised after 30 days. None of this is implemented. Status: open.
+- **Q-GDPR-11 Hosting and sub-processors of the pilot.** The pilot runs on the operator's own server in the
+  Czech Republic behind a Cloudflare Tunnel (`infra/nas`), not on the Hetzner layout that the privacy draft,
+  ADR 0012 and `docs/legal/dpa-checklist.md` describe; e-mail goes through an external provider that the
+  checklist does not name. Questions: (a) is Cloudflare a sub-processor (it terminates TLS and can see the
+  traffic) with a transfer outside the EEA, and under which mechanism; (b) which sub-processors must the
+  landlord DPA and the privacy policy list for the pilot, and is a general authorisation with a notice period
+  acceptable; (c) which minimum measures under art. 32 should the DPA promise for a self-hosted server (backup
+  encryption, a copy outside the server, physical security). Proposal: list them in annex 3 of the draft DPA
+  and update the privacy draft and the checklist before the first import. Status: open.
