@@ -83,8 +83,9 @@
 						<ul class="mt-1 list-disc pl-5" data-testid="statement-errors">
 							{#each result.errors as e (e.line + e.code)}
 								<li>
-									{#if e.line > 0}{m.bank_statement_line({ line: String(e.line) })}:
-									{/if}{errorText(e)}
+									{e.line > 0
+										? m.bank_statement_line({ line: String(e.line) }) + ': '
+										: ''}{errorText(e)}
 								</li>
 							{/each}
 						</ul>
