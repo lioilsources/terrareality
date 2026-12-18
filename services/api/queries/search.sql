@@ -12,6 +12,26 @@ ON CONFLICT (code) DO UPDATE SET level = EXCLUDED.level, name = EXCLUDED.name, s
 -- name: CountAdminUnits :one
 SELECT count(*) FROM admin_units;
 
+-- name: FindRegionUnit :one
+-- A region (level 1, kraj) by its code, slug or name (case and accents ignored).
+SELECT code, name, path::text AS path FROM admin_units
+WHERE level = 1 AND (code = sqlc.arg(ref)::text OR slug = sqlc.arg(ref)::text
+  OR search = lower(unaccent(sqlc.arg(ref)::text)))
+ORDER BY code LIMIT 1;
+
+-- name: MunicipalitiesOfUnit :many
+-- Municipalities (level 2) below a unit; their code is the RÚIAN municipality code.
+SELECT code, name FROM admin_units
+WHERE level = 2 AND path <@ sqlc.arg(path)::text::ltree
+ORDER BY name;
+
+-- name: RuianStorage :one
+-- Size of the address register after an import (terractl import-ruian).
+SELECT count(*) AS places, count(DISTINCT municipality_code) AS municipalities,
+  pg_total_relation_size('ruian_places')::bigint AS table_bytes,
+  pg_database_size(current_database())::bigint AS database_bytes
+FROM ruian_places;
+
 -- name: CountRuianMunicipalitiesWithoutUnit :one
 SELECT count(DISTINCT r.municipality_code) FROM ruian_places r
 WHERE NOT EXISTS (SELECT 1 FROM admin_units a WHERE a.code = r.municipality_code::text);
