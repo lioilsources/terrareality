@@ -112,6 +112,10 @@ func importRuian(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 		fmt.Fprintf(out, "derived %d approximate administrative units from addresses (dev only)\n", units)
 		return err
 	default:
+		// Boundaries imported earlier (a kraj needs them before its addresses) are enough.
+		if units, err := db.New(pool).CountAdminUnits(ctx); err != nil || units > 0 {
+			return err
+		}
 		fmt.Fprintln(out, "warning: no --boundaries given; import official boundaries before launch (docs/runbooks/seed-praha.md)")
 		return nil
 	}

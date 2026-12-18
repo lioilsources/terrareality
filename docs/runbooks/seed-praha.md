@@ -38,8 +38,9 @@ Outside the launch region (`services/api/internal/ruian/region.go`):
     terractl import-ruian --region "kraj:Středočeský kraj" --file <addresses.zip>
 
 A kraj is read from the administrative units in the database (section 2): its municipalities are the
-level-2 units below it, so import the boundaries first. With boundaries from `scripts/ruian-boundaries.sh`
-the codes are `K` + the VÚSC code (`kraj:K27`). The command ends with the time taken and the size of the
+level-2 units below it, so import the boundaries first (`terractl admin import <units.geojson>`, or
+`--boundaries` of an earlier run). With boundaries from `scripts/ruian-boundaries.sh` the codes are `K` +
+the VÚSC code (`kraj:K27`). The command ends with the time taken and the size of the
 register (`ruian_places` with indexes) and of the database.
 
 Expected size: roughly 100 000 address points for Praha alone; the import runs in batches of 5 000.
