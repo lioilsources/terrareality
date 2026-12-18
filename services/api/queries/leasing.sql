@@ -198,14 +198,46 @@ UPDATE bank_connections SET status = $2, account_id = $3, iban = $4 WHERE id = $
 UPDATE bank_connections SET last_synced_at = now() WHERE id = $1;
 
 -- name: LinkedBankConnections :many
-SELECT * FROM bank_connections WHERE status = 'linked' ORDER BY last_synced_at NULLS FIRST LIMIT 200;
+-- Connections the periodic sync reads; file accounts have no provider behind them.
+SELECT * FROM bank_connections WHERE status = 'linked' AND provider <> 'file' ORDER BY last_synced_at NULLS FIRST LIMIT 200;
+
+-- name: CreateFileBankAccount :one
+-- An account fed by statement files: linked at once. The same IBAN again
+-- returns the existing account.
+INSERT INTO bank_connections (org_id, provider, account_id, iban, status, created_by)
+VALUES ($1, 'file', sqlc.arg(iban)::text, sqlc.arg(iban)::text, 'linked', $2)
+ON CONFLICT (org_id, iban) WHERE provider = 'file' DO UPDATE SET status = 'linked'
+RETURNING *;
+
+-- name: OrgBankConnectionsByIBAN :many
+-- System context (terractl): the organization's linked accounts with this IBAN.
+SELECT * FROM bank_connections WHERE org_id = $1 AND iban = $2 AND status = 'linked' ORDER BY (provider = 'file') DESC, created_at;
+
+-- name: SetBankImportMapping :exec
+UPDATE bank_connections SET import_mapping = $2 WHERE id = $1;
+
+-- name: OrgRentSharesOfPeriod :many
+-- System context (terractl bank synth): the open shares of a month's rent of
+-- the organization's running leases.
+SELECT l.id AS lease_id, l.code, coalesce(l.variable_symbol, l.code::text)::text AS symbol, p.position, p.name,
+  (s.amount - s.paid_amount)::bigint AS open_amount, o.due_on
+FROM obligation_splits s
+JOIN payment_obligations o ON o.id = s.obligation_id
+JOIN leases l ON l.id = s.lease_id
+JOIN lease_parties p ON p.id = s.party_id
+WHERE l.org_id = sqlc.arg(org_id) AND l.state IN ('signed', 'active', 'notice_given')
+  AND o.kind = 'rent' AND o.period = sqlc.arg(period)::text AND o.status = 'open' AND s.paid_amount < s.amount
+ORDER BY l.code, p.position;
 
 -- name: InsertBankTransaction :one
 INSERT INTO bank_transactions (org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol,
-  specific_symbol, counterparty_name, counterparty_account, remittance)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  specific_symbol, counterparty_name, counterparty_account, remittance, constant_symbol)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (connection_id, external_id) DO NOTHING
 RETURNING *;
+
+-- name: BankTransactionByExternalID :one
+SELECT * FROM bank_transactions WHERE connection_id = $1 AND external_id = $2;
 
 -- name: ListBankTransactions :many
 SELECT t.* FROM bank_transactions t WHERE t.org_id = sqlc.arg(org_id)
@@ -295,12 +327,13 @@ WHERE o.lease_id = $1 AND o.status = 'open' AND s.paid_amount < s.amount AND o.d
 -- A lease signed on paper: created directly in its running state.
 INSERT INTO leases (org_id, listing_id, jurisdiction_code, currency, state, template, template_version,
   property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day,
-  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held)
+  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held,
+  tenant_locale)
 VALUES (sqlc.arg(org_id), sqlc.narg(listing_id), sqlc.arg(jurisdiction_code), sqlc.arg(currency), sqlc.arg(state),
   sqlc.arg(template), sqlc.arg(template_version), sqlc.arg(property_address), sqlc.arg(unit_label), sqlc.arg(starts_on),
   sqlc.narg(ends_on), sqlc.arg(rent_amount), sqlc.arg(services_amount), sqlc.arg(deposit_amount), sqlc.arg(due_day),
   sqlc.arg(notice_months), sqlc.arg(payee_iban), sqlc.arg(payee_name), '{}', '{}'::jsonb, sqlc.narg(created_by),
-  'imported', sqlc.arg(cutover_on), sqlc.narg(variable_symbol), sqlc.arg(deposit_held))
+  'imported', sqlc.arg(cutover_on), sqlc.narg(variable_symbol), sqlc.arg(deposit_held), sqlc.narg(tenant_locale))
 RETURNING *;
 
 -- name: SetLeaseWorkflow :exec
@@ -322,6 +355,62 @@ VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
 -- portal (the e-mail may be set or corrected on the way).
 UPDATE lease_parties SET email = sqlc.arg(email), invited_at = now()
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND role <> 'landlord' AND user_id IS NULL;
+
+-- name: SetLeaseTenantLocale :exec
+-- The language of the messages to the lease's tenants without an account.
+UPDATE leases SET tenant_locale = sqlc.arg(tenant_locale) WHERE id = sqlc.arg(id);
+
+-- name: LeaseTenantLocale :one
+-- The language that applies to a lease: its own, else the organization's
+-- (a tenant does not see the organization's row: cs then, and it is the
+-- landlord who needs the answer).
+SELECT coalesce(l.tenant_locale, o.tenant_locale, 'cs')::text AS locale
+FROM leases l LEFT JOIN organizations o ON o.id = l.org_id
+WHERE l.id = $1;
+
+-- name: LeasePaidTotal :one
+-- Everything recorded as paid on the lease's shares. Cancelling an import
+-- needs zero: a paid share has ledger and event entries that must stay.
+SELECT coalesce(sum(paid_amount), 0)::bigint FROM obligation_splits WHERE lease_id = $1;
+
+-- name: CancelImportedLease :execrows
+-- A wrongly imported, still running lease becomes cancelled (system context,
+-- after the landlord's access was checked); its variable symbol is free again.
+UPDATE leases SET state = 'cancelled'
+WHERE id = $1 AND origin = 'imported' AND state IN ('signed', 'active', 'notice_given');
+
+-- name: CancelLeaseObligations :execrows
+UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open';
+
+-- name: ReverseLeaseLedger :execrows
+-- The ledger is append-only: every posting of the lease gets a mirror posting
+-- on the same day, so the balances are zero at any date.
+INSERT INTO ledger_entries (lease_id, org_id, posting_id, account, party_id, split_id, amount, memo, booked_on)
+SELECT e.lease_id, e.org_id, md5(e.posting_id::text || ':cancelled')::uuid, e.account, e.party_id, e.split_id, -e.amount,
+  'cancelled: ' || e.memo, e.booked_on
+FROM ledger_entries e WHERE e.lease_id = $1;
+
+-- name: ReleaseLeaseTransactions :execrows
+-- Bank transactions suggested for a share of the lease are unmatched again
+-- (a new import of the lease can match them on the next sync or by hand).
+UPDATE bank_transactions t SET match_status = 'unmatched', split_id = NULL, match_note = 'the suggested lease was cancelled'
+WHERE t.match_status = 'suggested'
+  AND t.split_id IN (SELECT s.id FROM obligation_splits s WHERE s.lease_id = $1);
+
+-- name: OrgLeasesBySymbol :many
+-- System context (terractl): leases of an organization that are not cancelled
+-- and are paid with this variable symbol (their own symbol or their code).
+SELECT * FROM leases WHERE org_id = sqlc.arg(org_id) AND state <> 'cancelled'
+  AND coalesce(variable_symbol, code::text) = sqlc.arg(symbol)::text
+ORDER BY code;
+
+-- name: CancellableImportedLeaseIDs :many
+-- System context (terractl): running imported leases of an organization
+-- without any recorded payment, in import order.
+SELECT l.id FROM leases l
+WHERE l.org_id = $1 AND l.origin = 'imported' AND l.state IN ('signed', 'active', 'notice_given')
+  AND NOT EXISTS (SELECT 1 FROM obligation_splits s WHERE s.lease_id = l.id AND s.paid_amount > 0)
+ORDER BY l.code;
 
 -- name: SetLeaseContractScan :exec
 UPDATE leases SET contract_media_id = $2 WHERE id = $1;

@@ -53,6 +53,13 @@
 					/>
 					<Field label={m.field_vat_no()} name="vat_no" value={org.vat_no ?? ''} />
 				{/if}
+				<label class="grid gap-1 text-sm"
+					>{m.org_tenant_locale()}<select name="tenant_locale" class={select}>
+						<option value="cs" selected={org.tenant_locale === 'cs'}>{m.lang_name_cs()}</option>
+						<option value="en" selected={org.tenant_locale === 'en'}>{m.lang_name_en()}</option>
+					</select><span class="text-xs text-[var(--muted)]">{m.org_tenant_locale_hint()}</span
+					></label
+				>
 				<Button type="submit" variant="secondary">{m.save()}</Button>
 			</form>
 		</Card>

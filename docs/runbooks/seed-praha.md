@@ -99,7 +99,9 @@ variable_symbol, cutover_on, tenant_name, tenant_email, share_pct, opening_balan
 (decimals allowed), dates `YYYY-MM-DD` or `D.M.YYYY`, `deposit_held` ano/ne (yes/no, 1/0), `share_pct` empty
 for equal shares. Lease columns are taken from the first row of a lease; later rows may leave them empty
 but must not contradict it. An empty `template` means `byt_doba_neurcita` without `ends_on`, else
-`byt_doba_urcita`; one tenant is `tenant`, several are `co_tenant`. `tenant_email` is optional.
+`byt_doba_urcita`; one tenant is `tenant`, several are `co_tenant`. `tenant_email` is optional. An optional
+last column `language` (`cs` or `en`) sets the language of the messages to the tenants of that lease; files
+without it stay valid and the organization's language applies.
 
 Every row is checked first and all problems are printed with their line; nothing is written unless the
 whole file is valid, and then all leases are imported in one transaction (all or nothing). `--dry-run`
@@ -110,6 +112,77 @@ not contacted**: no e-mail or push reaches a tenant of an imported lease until t
 the lease page (`POST /v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite`) and they sign in with the
 invited address (Q-LEASE-5 in `docs/legal-questions.md`). The owner can attach a scan of the paper contract
 there (`contract-scan`). Keep the CSV out of the repository (personal data).
+
+**Language of the invitation.** A tenant without an account is written to in the language of the lease
+(`tenant_locale`: the `language` column, or the language the owner picks in the invitation form, "Jazyk
+pozvánky", which then stays with the lease), else in the organization's language for tenants ("Jazyk zpráv
+nájemníkům" in the organization's details, `PATCH /v1/orgs/{orgId}` `tenant_locale`, Czech by default).
+`LeaseDetail.tenant_locale` is the one that applies. Once the tenant has an account, messages follow the
+language of the account. Czech and English exist.
+
+**A wrong import** (rent, cutover, variable symbol, a tenant's share): an imported lease cannot be edited.
+As long as no payment was recorded on it, it is cancelled and imported again; the owner does it on the lease
+page ("Chybný import", `POST /v1/orgs/{orgId}/leases/{leaseId}/cancel-import` with a reason), the operator
+for a whole file:
+
+    terractl leases cancel-import --org "Nováková Reality" --all --reason "wrong cutover in the file" --dry-run
+    terractl leases cancel-import --org "Nováková Reality" --lease 4401,4402 --reason "rent mistyped"
+    terractl leases import --org "Nováková Reality" --csv existing-leases-fixed.csv
+
+`--lease` takes lease ids or variable symbols (the lease code when the lease has no own symbol); `--all`
+takes every running imported lease of the organization that has no payment. All listed leases are cancelled
+in one transaction or none is. The lease becomes `cancelled` (it stays in the list, out of the rent roll and
+the risk score), its open obligations are cancelled, every ledger posting gets a mirror posting on the same
+day (the ledger is append-only), payment suggestions pointing at it return to `unmatched`, the variable
+symbol is free again, and the event log (`import_cancelled`) and the audit (`lease.cancel_import`) keep the
+reason. Nobody is notified. A lease that already has a payment is not cancelled (`lease_has_payments`):
+correct it with a one-off item or end it with a notice. A lease without an own symbol gets a new code, and
+so a new variable symbol, with the new import.
+
+## 3c. Bank statements from a file (no open banking)
+
+An owner whose bank is not connected (or whose history is older than the bank's API returns) uploads the
+CSV export of the account. The file becomes the same transactions a bank connection delivers and goes
+through the same storing and matching, so the rules are unchanged: variable symbol with the specific symbol
+and the exact amount is matched, anything ambiguous is a suggestion the owner confirms, outgoing payments
+are ignored. The account is added by its IBAN (`POST /v1/orgs/{orgId}/bank/accounts`, provider `file`, one
+per IBAN and organization; the bank sync skips it). The owner uses "Nahrát výpis" on the bank page
+(`/admin/orgs/{orgId}/banka`): the file is checked first and the preview shows what is new, what was already
+uploaded and how the new payments would be matched; nothing is stored until the owner confirms. The operator:
+
+    terractl bank import --org "Nováková Reality" --account CZ6508000000192000145399 --csv vypis.csv --dry-run
+    terractl bank import --org "Nováková Reality" --account CZ6508000000192000145399 --csv vypis.csv
+    terractl bank import --org 0193c0de-... --account <connection-id> --csv vypis.csv \
+        --map date=Datum,amount=Castka,variable_symbol=VS --save-mapping
+
+`--account` takes the IBAN (an unknown one is added as a `file` account) or the id of a connection. The file
+may be UTF-8 (with or without a byte order mark), UTF-16 with a mark or Windows-1250, delimited by semicolons,
+commas or tabs, at most 5 MB and 20 000 transactions; lines about the account above the header are skipped
+(the header is looked for in the first 40 lines). Dates `D.M.YYYY`, `YYYY-MM-DD` or `D/M/YYYY` (a time after
+the day is ignored), amounts with a decimal comma or point, spaces as thousands separators and the sign in
+front or behind; without a currency column the amounts are CZK.
+
+**Columns.** The headers of the usual Czech exports are recognized (`Datum`, `Objem`/`Částka`, `Měna`, `VS`,
+`SS`, `KS`, `Protiúčet`, `Kód banky`, `Název protiúčtu`, `Zpráva pro příjemce`, `ID pohybu`/`ID transakce`).
+For another export the columns are named by their header text (`--map field=Column,...`, in the web the
+"Sloupce výpisu" selects); the fields are `date`, `amount` (both required), `currency`, `variable_symbol`,
+`specific_symbol`, `constant_symbol`, `counterparty_account`, `counterparty_bank_code`, `counterparty_name`,
+`message`, `transaction_id`. The mapping used is saved with the account when it has none, or when asked
+(`--save-mapping`, "Zapamatovat sloupce pro tento účet"), and used for the next files of that account.
+
+**Duplicates.** A transaction is identified by the bank's transaction id; without that column by a fingerprint
+of the account, the day, the amount with the currency, the variable symbol, the counterparty account and the
+message (identical lines of one day are numbered). The same file twice, or two exports whose periods overlap,
+add nothing twice. **All or nothing:** every line is checked first; a line that cannot be read (date, amount,
+currency, a repeated transaction id) is reported with its number and nothing of the file is stored. The audit
+(`bank.account_add`, `bank.statement_import`) keeps the file name, its SHA-256 and the counts, not its rows.
+Keep statement files out of the repository (personal data).
+
+For a rehearsal without real data, `terractl bank synth --org <org> [--month YYYY-MM] [--encoding
+windows-1250] [--no-ids] --out vypis.csv` writes a statement that pays the organization's open rent of the
+month in the shape of a bank export: most tenants exactly, the rest in the ways that go wrong (no specific
+symbol, a wrong or missing variable symbol, a part of the amount, an overpayment, nothing at all) and two
+outgoing payments.
 
 ## 3a. Ukázkové inzeráty (demo listings, closed beta only)
 

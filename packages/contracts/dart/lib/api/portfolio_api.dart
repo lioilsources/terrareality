@@ -228,6 +228,8 @@ class PortfolioApi {
 
   /// Risk of a lease with its factors (tenants see only the payment factors)
   ///
+  /// Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+  ///
   /// Note: This method returns the HTTP [Response].
   ///
   /// Parameters:
@@ -260,6 +262,8 @@ class PortfolioApi {
   }
 
   /// Risk of a lease with its factors (tenants see only the payment factors)
+  ///
+  /// Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
   ///
   /// Parameters:
   ///
@@ -790,6 +794,8 @@ class PortfolioApi {
 
   /// Set factor weights (0 switches a factor off); leases are rescored
   ///
+  /// Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+  ///
   /// Note: This method returns the HTTP [Response].
   ///
   /// Parameters:
@@ -824,6 +830,8 @@ class PortfolioApi {
   }
 
   /// Set factor weights (0 switches a factor off); leases are rescored
+  ///
+  /// Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
   ///
   /// Parameters:
   ///

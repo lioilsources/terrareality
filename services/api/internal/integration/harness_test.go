@@ -221,12 +221,27 @@ type env struct {
 	bank     *leasing.MockBank
 	leaseJob *recLeaseJobs
 	risk     *portfolio.Scorer
+	riskOff  bool // the risk score switched off for this env (as feature flag portfolio.risk off)
 	flags    *flags.Store
 	billing  *billing.Service
 	stripe   *billing.MockStripe
 }
 
+// aiModel is every role the services give the model: the mock, or a client
+// of an endpoint (the outage test points one at a dead address).
+type aiModel interface {
+	ai.Assistant
+	ai.Moderator
+	ai.Summarizer
+	ai.PortfolioSummarizer
+}
+
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvModel(t, ai.Mock{})
+}
+
+func newEnvModel(t *testing.T, llm aiModel) *env {
 	t.Helper()
 	owner, pool := apiPool(t)
 	box, err := secretbox.New(strings.Repeat("s", 32))
@@ -270,7 +285,7 @@ func newEnv(t *testing.T) *env {
 		}}
 	orgs := &org.Service{Pool: pool, Outbox: e.outbox, Render: render, WebBaseURL: "http://web.test"}
 	e.listings = &listing.Service{Pool: pool, Blob: e.blob, Img: img, Scanner: media.NoScanner{}, Vision: vision.New(e.vision.URL),
-		AI: ai.Mock{}, Jobs: e.jobs, Outbox: e.outbox, Render: render, WebBaseURL: "http://web.test",
+		AI: llm, Jobs: e.jobs, Outbox: e.outbox, Render: render, WebBaseURL: "http://web.test",
 		Flags: listing.Flags{AIAttributes: true, AIText: true, Vision: true}, Search: search.Indexer{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	if os.Getenv("TEST_LOG") != "" {
@@ -282,19 +297,23 @@ func newEnv(t *testing.T) *env {
 		WebBaseURL: "http://web.test", Log: log}
 	e.notifier = &messaging.Notifier{Pool: pool, RT: e.rt, Pusher: e.pusher, Outbox: e.outbox, Render: render,
 		WebBaseURL: "http://web.test", Log: log}
-	e.verdicts = &messaging.Verdicts{Pool: pool, AI: ai.Mock{}, Enabled: true}
+	e.verdicts = &messaging.Verdicts{Pool: pool, AI: llm, Enabled: true}
 	e.appJobs = &recAppJobs{}
-	e.summary = &applications.Summaries{Pool: pool, AI: ai.Mock{}, Enabled: true}
+	e.summary = &applications.Summaries{Pool: pool, AI: llm, Enabled: true}
 	apps := &applications.Service{Pool: pool, RT: e.rt, Jobs: e.appJobs, Outbox: e.outbox, Render: render, Pusher: e.pusher, Blob: e.blob,
 		Scanner: media.NoScanner{}, ISIR: isir.Mock{}, WebBaseURL: "http://web.test", Log: log}
 	e.bank, e.leaseJob = &leasing.MockBank{}, &recLeaseJobs{}
 	e.leases = &leasing.Service{Pool: pool, Render: leasing.Typst{}, Signers: map[string]leasing.SignatureProvider{"mock": leasing.MockSigner{}},
 		Bank: e.bank, Blob: e.blob, Jobs: e.leaseJob, Outbox: e.outbox, Mail: render, Pusher: e.pusher, WebBaseURL: "http://web.test", Log: log}
-	e.risk = &portfolio.Scorer{Pool: pool}
 	// Flag defaults as in config; "test.m7_flag" exists only for the flag tests.
 	e.flags = flags.New(pool, map[string]bool{"ai.attributes": true, "ai.text": true, "ai.vision": true,
-		"ai.moderation": true, "ai.applications": true, "payments.revolut": true, "test.m7_flag": false})
-	folio := &portfolio.Service{Pool: pool, Scorer: e.risk, AI: ai.Mock{}}
+		"ai.moderation": true, "ai.applications": true, "payments.revolut": true, "portfolio.risk": true, "test.m7_flag": false})
+	// The scorer behind its flag as in app.RiskScorer; riskOff switches it off
+	// for one env without a feature_flags row (the table is shared by all tests).
+	e.risk = &portfolio.Scorer{Pool: pool, Enabled: func(ctx context.Context) bool {
+		return !e.riskOff && e.flags.Enabled(ctx, portfolio.FlagRisk)
+	}}
+	folio := &portfolio.Service{Pool: pool, Scorer: e.risk, AI: llm}
 	// Billing: mock Stripe delivers its signed webhook in-process; invoices are
 	// delivered inline after commit (no job queue), so the e-mail lands in
 	// the memory outbox.

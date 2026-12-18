@@ -16,6 +16,133 @@ class LeasingApi {
 
   final ApiClient apiClient;
 
+  /// Add the landlord's account by its IBAN for statement files (no open banking)
+  ///
+  /// Creates a connection with provider `file`, linked at once: it is never synced and gets its transactions from uploaded statements only (importBankStatement). The same IBAN again returns the existing account. Errors: 422 `invalid_iban`. 
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [AddBankAccountRequest] addBankAccountRequest (required):
+  Future<Response> addBankAccountWithHttpInfo(String orgId, AddBankAccountRequest addBankAccountRequest,) async {
+    // ignore: prefer_const_declarations
+    final path = r'/v1/orgs/{orgId}/bank/accounts'
+      .replaceAll('{orgId}', orgId);
+
+    // ignore: prefer_final_locals
+    Object? postBody = addBankAccountRequest;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>['application/json'];
+
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Add the landlord's account by its IBAN for statement files (no open banking)
+  ///
+  /// Creates a connection with provider `file`, linked at once: it is never synced and gets its transactions from uploaded statements only (importBankStatement). The same IBAN again returns the existing account. Errors: 422 `invalid_iban`. 
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [AddBankAccountRequest] addBankAccountRequest (required):
+  Future<BankConnection?> addBankAccount(String orgId, AddBankAccountRequest addBankAccountRequest,) async {
+    final response = await addBankAccountWithHttpInfo(orgId, addBankAccountRequest,);
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'BankConnection',) as BankConnection;
+    
+    }
+    return null;
+  }
+
+  /// Cancel a wrongly imported lease without payments (to import it again with the right data)
+  ///
+  /// The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] leaseId (required):
+  ///
+  /// * [CancelLeaseImportRequest] cancelLeaseImportRequest (required):
+  Future<Response> cancelLeaseImportWithHttpInfo(String orgId, String leaseId, CancelLeaseImportRequest cancelLeaseImportRequest,) async {
+    // ignore: prefer_const_declarations
+    final path = r'/v1/orgs/{orgId}/leases/{leaseId}/cancel-import'
+      .replaceAll('{orgId}', orgId)
+      .replaceAll('{leaseId}', leaseId);
+
+    // ignore: prefer_final_locals
+    Object? postBody = cancelLeaseImportRequest;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>['application/json'];
+
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Cancel a wrongly imported lease without payments (to import it again with the right data)
+  ///
+  /// The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] leaseId (required):
+  ///
+  /// * [CancelLeaseImportRequest] cancelLeaseImportRequest (required):
+  Future<LeaseDetail?> cancelLeaseImport(String orgId, String leaseId, CancelLeaseImportRequest cancelLeaseImportRequest,) async {
+    final response = await cancelLeaseImportWithHttpInfo(orgId, leaseId, cancelLeaseImportRequest,);
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'LeaseDetail',) as LeaseDetail;
+    
+    }
+    return null;
+  }
+
   /// Check the uploaded scan and attach it as the lease's contract scan
   ///
   /// Errors: 404 `upload_not_found`, 409 `lease_not_imported`, 422 `attachment_missing`, `attachment_type`, `attachment_size`, `attachment_infected`.
@@ -738,6 +865,72 @@ class LeasingApi {
     return null;
   }
 
+  /// Import a bank statement file (CSV export of the account) and match its transactions
+  ///
+  /// The file is a CSV export of the account: UTF-8, UTF-16 or Windows-1250, semicolon, comma or tab separated, amounts with a decimal comma or point, dates `D.M.YYYY` or `YYYY-MM-DD`; lines before the header are skipped. `mapping` names the columns by their header; without it the mapping saved with the account is used, else the columns are recognized from the headers of common Czech bank exports. The mapping used is saved with the account when it has none yet or with `save_mapping`.  Every transaction is stored and matched exactly as one read from the bank (syncBank): the same rules, the same statuses. A transaction already stored for the account is a `duplicate` and is not stored again: it is recognized by the transaction id column, else by a fingerprint of the account, the day, the amount, the variable symbol, the counterparty account and the message. So the same file, or an overlapping one, adds nothing twice.  All or nothing: when any line cannot be read (`errors` with the line number) nothing is stored. With `dry_run` the import runs and is rolled back, so the result is the exact preview. `stored` says whether the transactions were written. Problems with the file as a whole have line 0: `statement_empty`, `statement_too_large` (5 MB), `statement_too_long` (20 000 transactions), `statement_encoding`, `mapping_required` (the columns were not recognized: `columns` lists the headers to map), `mapping_mismatch` (the file has no header with the mapped columns). Line errors: `invalid_date`, `invalid_amount`, `invalid_currency`, `duplicate_id`, `row_unreadable`. Errors: 404 `connection_not_found`, 409 `bank_not_linked`. 
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] connectionId (required):
+  ///
+  /// * [BankStatementInput] bankStatementInput (required):
+  Future<Response> importBankStatementWithHttpInfo(String orgId, String connectionId, BankStatementInput bankStatementInput,) async {
+    // ignore: prefer_const_declarations
+    final path = r'/v1/orgs/{orgId}/bank/connections/{connectionId}/statements'
+      .replaceAll('{orgId}', orgId)
+      .replaceAll('{connectionId}', connectionId);
+
+    // ignore: prefer_final_locals
+    Object? postBody = bankStatementInput;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>['application/json'];
+
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Import a bank statement file (CSV export of the account) and match its transactions
+  ///
+  /// The file is a CSV export of the account: UTF-8, UTF-16 or Windows-1250, semicolon, comma or tab separated, amounts with a decimal comma or point, dates `D.M.YYYY` or `YYYY-MM-DD`; lines before the header are skipped. `mapping` names the columns by their header; without it the mapping saved with the account is used, else the columns are recognized from the headers of common Czech bank exports. The mapping used is saved with the account when it has none yet or with `save_mapping`.  Every transaction is stored and matched exactly as one read from the bank (syncBank): the same rules, the same statuses. A transaction already stored for the account is a `duplicate` and is not stored again: it is recognized by the transaction id column, else by a fingerprint of the account, the day, the amount, the variable symbol, the counterparty account and the message. So the same file, or an overlapping one, adds nothing twice.  All or nothing: when any line cannot be read (`errors` with the line number) nothing is stored. With `dry_run` the import runs and is rolled back, so the result is the exact preview. `stored` says whether the transactions were written. Problems with the file as a whole have line 0: `statement_empty`, `statement_too_large` (5 MB), `statement_too_long` (20 000 transactions), `statement_encoding`, `mapping_required` (the columns were not recognized: `columns` lists the headers to map), `mapping_mismatch` (the file has no header with the mapped columns). Line errors: `invalid_date`, `invalid_amount`, `invalid_currency`, `duplicate_id`, `row_unreadable`. Errors: 404 `connection_not_found`, 409 `bank_not_linked`. 
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] connectionId (required):
+  ///
+  /// * [BankStatementInput] bankStatementInput (required):
+  Future<BankStatementResult?> importBankStatement(String orgId, String connectionId, BankStatementInput bankStatementInput,) async {
+    final response = await importBankStatementWithHttpInfo(orgId, connectionId, bankStatementInput,);
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'BankStatementResult',) as BankStatementResult;
+    
+    }
+    return null;
+  }
+
   /// Import an existing lease signed on paper (no signing round; payments tracked from the cutover)
   ///
   /// Creates the lease directly as `active` (or `signed` when it starts later; the lifecycle activates it on the start date) with `origin` = imported. No document is rendered and nobody signs: the event log records that the lease was signed outside the platform. The payment schedule starts at `cutover_on` (default: the first day of next month, or the start date when later); it may lie at most 31 days in the past and 12 months ahead, never before the start or after the end. Each party's `opening_balance` (owed at the cutover) becomes one opening-balance obligation due on the cutover day. With `deposit_held` the deposit is recorded as held and not scheduled. With `variable_symbol` payments, QR codes and bank matching use the tenants' existing symbol instead of `code`. Tenants get no e-mails or pushes until invited (inviteLeaseParty) and signed in. Errors: 422 `address_required`, `tenant_required`, `party_incomplete`, `invalid_email`, `invalid_template`, `end_required`, `end_not_allowed`, `invalid_term`, `deposit_too_high`, `invalid_iban`, `shares_total`, `joint_needs_two`, `lease_ended`, `cutover_before_start`, `cutover_too_old`, `cutover_too_far`, `cutover_after_end`, `invalid_variable_symbol`, `invalid_opening_balance`, `opening_balance_guarantor`; 409 `variable_symbol_taken` (another lease of the organization uses the symbol). 
@@ -801,7 +994,7 @@ class LeasingApi {
 
   /// Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
   ///
-  /// Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
+  /// Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. The invitation is written in `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -844,7 +1037,7 @@ class LeasingApi {
 
   /// Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
   ///
-  /// Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
+  /// Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. The invitation is written in `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
   ///
   /// Parameters:
   ///

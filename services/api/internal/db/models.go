@@ -149,6 +149,7 @@ type BankConnection struct {
 	LastSyncedAt  *time.Time `json:"last_synced_at"`
 	CreatedBy     *uuid.UUID `json:"created_by"`
 	CreatedAt     time.Time  `json:"created_at"`
+	ImportMapping []byte     `json:"import_mapping"`
 }
 
 type BankTransaction struct {
@@ -168,6 +169,7 @@ type BankTransaction struct {
 	SplitID             *uuid.UUID  `json:"split_id"`
 	MatchNote           string      `json:"match_note"`
 	CreatedAt           time.Time   `json:"created_at"`
+	ConstantSymbol      string      `json:"constant_symbol"`
 }
 
 type Consent struct {
@@ -379,6 +381,7 @@ type Lease struct {
 	VariableSymbol   *string     `json:"variable_symbol"`
 	DepositHeld      bool        `json:"deposit_held"`
 	ContractMediaID  *uuid.UUID  `json:"contract_media_id"`
+	TenantLocale     *string     `json:"tenant_locale"`
 }
 
 type LeaseDocument struct {
@@ -688,6 +691,7 @@ type Organization struct {
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at"`
+	TenantLocale     string     `json:"tenant_locale"`
 }
 
 type PaymentLink struct {

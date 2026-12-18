@@ -2218,11 +2218,43 @@ export interface paths {
         /**
          * Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
          * @description Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they
-         *     sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`,
-         *     409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`,
-         *     422 `invalid_email`.
+         *     sign in with this verified address; only then do they get payment reminders. The invitation is written in
+         *     `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the
+         *     organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors:
+         *     409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal),
+         *     404 `party_not_found`, 422 `invalid_email`.
          */
         post: operations["inviteLeaseParty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/leases/{leaseId}/cancel-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+                leaseId: components["parameters"]["LeaseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a wrongly imported lease without payments (to import it again with the right data)
+         * @description The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported
+         *     with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the
+         *     lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every
+         *     ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero),
+         *     payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is
+         *     written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`,
+         *     409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a
+         *     notice instead), 422 `cancel_reason_required`.
+         */
+        post: operations["cancelLeaseImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2569,6 +2601,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{orgId}/bank/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the landlord's account by its IBAN for statement files (no open banking)
+         * @description Creates a connection with provider `file`, linked at once: it is never synced and gets its transactions from
+         *     uploaded statements only (importBankStatement). The same IBAN again returns the existing account.
+         *     Errors: 422 `invalid_iban`.
+         */
+        post: operations["addBankAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{orgId}/bank/connections/{connectionId}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a bank statement file (CSV export of the account) and match its transactions
+         * @description The file is a CSV export of the account: UTF-8, UTF-16 or Windows-1250, semicolon, comma or tab separated,
+         *     amounts with a decimal comma or point, dates `D.M.YYYY` or `YYYY-MM-DD`; lines before the header are skipped.
+         *     `mapping` names the columns by their header; without it the mapping saved with the account is used, else the
+         *     columns are recognized from the headers of common Czech bank exports. The mapping used is saved with the
+         *     account when it has none yet or with `save_mapping`.
+         *
+         *     Every transaction is stored and matched exactly as one read from the bank (syncBank): the same rules, the
+         *     same statuses. A transaction already stored for the account is a `duplicate` and is not stored again: it is
+         *     recognized by the transaction id column, else by a fingerprint of the account, the day, the amount, the
+         *     variable symbol, the counterparty account and the message. So the same file, or an overlapping one, adds
+         *     nothing twice.
+         *
+         *     All or nothing: when any line cannot be read (`errors` with the line number) nothing is stored. With `dry_run`
+         *     the import runs and is rolled back, so the result is the exact preview. `stored` says whether the
+         *     transactions were written. Problems with the file as a whole have line 0: `statement_empty`,
+         *     `statement_too_large` (5 MB), `statement_too_long` (20 000 transactions), `statement_encoding`,
+         *     `mapping_required` (the columns were not recognized: `columns` lists the headers to map), `mapping_mismatch`
+         *     (the file has no header with the mapped columns). Line errors: `invalid_date`, `invalid_amount`,
+         *     `invalid_currency`, `duplicate_id`, `row_unreadable`.
+         *     Errors: 404 `connection_not_found`, 409 `bank_not_linked`.
+         */
+        post: operations["importBankStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{orgId}/bank/sync": {
         parameters: {
             query?: never;
@@ -2746,7 +2839,10 @@ export interface paths {
         };
         /** Factor weights of the lease risk score */
         get: operations["getRiskWeights"];
-        /** Set factor weights (0 switches a factor off); leases are rescored */
+        /**
+         * Set factor weights (0 switches a factor off); leases are rescored
+         * @description Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+         */
         put: operations["setRiskWeights"];
         post?: never;
         delete?: never;
@@ -2782,7 +2878,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Risk of a lease with its factors (tenants see only the payment factors) */
+        /**
+         * Risk of a lease with its factors (tenants see only the payment factors)
+         * @description Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+         */
         get: operations["getLeaseRisk"];
         put?: never;
         post?: never;
@@ -3404,6 +3503,7 @@ export interface components {
             registration_no?: string;
             vat_no?: string;
             jurisdiction_code: string;
+            tenant_locale?: components["schemas"]["UserLocale"];
             /** Format: date-time */
             created_at: string;
         };
@@ -3416,6 +3516,7 @@ export interface components {
             registration_no?: string;
             vat_no?: string;
             jurisdiction_code?: string;
+            tenant_locale?: components["schemas"]["UserLocale"];
         };
         Member: {
             /** Format: uuid */
@@ -4690,6 +4791,7 @@ export interface components {
             cutover_on?: string;
             /** @description The tenants' existing variable symbol (leading zeros are dropped). */
             variable_symbol?: string;
+            tenant_locale?: components["schemas"]["UserLocale"];
             parties: components["schemas"]["LeaseImportPartyInput"][];
         };
         LeaseSummary: {
@@ -4803,6 +4905,9 @@ export interface components {
             deposit_held: boolean;
             /** @description Imported lease: short-lived download link of the paper contract's scan. */
             contract_scan_url?: string;
+            /** @description Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport). */
+            import_cancellable?: boolean;
+            tenant_locale?: components["schemas"]["UserLocale"];
             clauses: string[];
             change_request?: string;
             parties: components["schemas"]["LeaseParty"][];
@@ -4880,13 +4985,20 @@ export interface components {
         BankConnection: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            provider: "gocardless" | "mock";
+            /**
+             * @description file: an account added by IBAN and fed by statement files only.
+             * @enum {string}
+             */
+            provider: "gocardless" | "mock" | "file";
             /** @enum {string} */
             status: "pending" | "linked" | "expired" | "error";
             iban: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The last sync or statement import.
+             */
             last_synced_at?: string;
+            import_mapping?: components["schemas"]["BankStatementMapping"];
             /** Format: date-time */
             created_at: string;
         };
@@ -4905,6 +5017,7 @@ export interface components {
             currency: string;
             variable_symbol: string;
             specific_symbol: string;
+            constant_symbol?: string;
             counterparty_name: string;
             remittance: string;
             /** @enum {string} */
@@ -4912,6 +5025,97 @@ export interface components {
             /** Format: uuid */
             share_id?: string;
             match_note: string;
+        };
+        /** @description Columns of a statement export, each named by its header text. `date` and `amount` are required for an import; without `currency` the amounts are CZK. */
+        BankStatementMapping: {
+            /** @description Booking date. */
+            date?: string;
+            /** @description Signed amount in major units (incoming positive). */
+            amount?: string;
+            currency?: string;
+            variable_symbol?: string;
+            specific_symbol?: string;
+            constant_symbol?: string;
+            counterparty_account?: string;
+            /** @description Appended to the counterparty account when the export has it in its own column. */
+            counterparty_bank_code?: string;
+            counterparty_name?: string;
+            /** @description Message for the recipient (symbols written only there are found too). */
+            message?: string;
+            /** @description The bank's id of the transaction; without it duplicates are recognized by a fingerprint. */
+            transaction_id?: string;
+        };
+        BankStatementInput: {
+            /**
+             * Format: byte
+             * @description The file, base64 (at most 5 MB).
+             */
+            content: string;
+            /** @description Kept in the audit log. */
+            filename?: string;
+            mapping?: components["schemas"]["BankStatementMapping"];
+            /** @description Save the mapping used with the account (always saved when the account has none). */
+            save_mapping?: boolean;
+            /** @description Preview only; nothing is stored. */
+            dry_run?: boolean;
+        };
+        BankStatementError: {
+            /** @description Line of the file (1 = the first line); 0 for the file as a whole. */
+            line: number;
+            code: string;
+            message: string;
+        };
+        BankStatementRow: {
+            line: number;
+            /** Format: date */
+            booked_on: string;
+            /**
+             * Format: int64
+             * @description Minor units, incoming positive.
+             */
+            amount: number;
+            currency: string;
+            variable_symbol: string;
+            specific_symbol: string;
+            counterparty_name: string;
+            counterparty_account: string;
+            message: string;
+            /**
+             * @description duplicate: already stored for the account, not stored again.
+             * @enum {string}
+             */
+            status: "new" | "duplicate";
+            /**
+             * @description What the matching did with a new transaction; for a duplicate the status of the stored one.
+             * @enum {string}
+             */
+            match_status?: "unmatched" | "matched" | "suggested" | "ignored";
+            match_note?: string;
+        };
+        BankStatementResult: {
+            dry_run: boolean;
+            /** @description The transactions were written (false for a dry run and when the file has errors). */
+            stored: boolean;
+            /** @description utf-8, utf-16 or windows-1250 (empty when the file could not be decoded). */
+            encoding: string;
+            /** @description The header row of the file. */
+            columns: string[];
+            mapping: components["schemas"]["BankStatementMapping"];
+            /** @description Transactions in the file. */
+            total: number;
+            new: number;
+            duplicates: number;
+            /** @description New transactions matched automatically. */
+            matched: number;
+            /** @description New transactions with a suggestion for the landlord to confirm. */
+            suggested: number;
+            unmatched: number;
+            /** @description New outgoing transactions. */
+            ignored: number;
+            errors: components["schemas"]["BankStatementError"][];
+            /** @description The first 200 transactions of the file. */
+            rows: components["schemas"]["BankStatementRow"][];
+            rows_truncated: boolean;
         };
         BankOverview: {
             connections: components["schemas"]["BankConnection"][];
@@ -5010,6 +5214,8 @@ export interface components {
         };
         RentRoll: {
             role: components["schemas"]["Role"];
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`); off: rows carry no `risk_score` and `risk_band`, and the CSV/XLSX columns are empty. */
+            risk_enabled?: boolean;
             rows: components["schemas"]["RentRollRow"][];
             groups: components["schemas"]["PortfolioGroup"][];
             totals: {
@@ -5070,6 +5276,8 @@ export interface components {
         };
         PortfolioDashboard: {
             role: components["schemas"]["Role"];
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). When off no score is computed, stored or returned: `weighted_risk`, `band` and `high_risk` items are absent. */
+            risk_enabled?: boolean;
             currency: string;
             leases: number;
             vacant: number;
@@ -5169,6 +5377,8 @@ export interface components {
             place: string;
         };
         RiskWeights: {
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). */
+            enabled?: boolean;
             weights: {
                 [key: string]: number;
             };
@@ -8917,11 +9127,43 @@ export interface operations {
                 "application/json": {
                     /** Format: email */
                     email?: string;
+                    locale?: components["schemas"]["UserLocale"];
                 };
             };
         };
         responses: {
             /** @description Invited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelLeaseImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+                leaseId: components["parameters"]["LeaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why the import was wrong (shown in the event log). */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9423,6 +9665,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addBankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    iban: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importBankStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: components["parameters"]["OrgId"];
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankStatementInput"];
+            };
+        };
+        responses: {
+            /** @description Result (or preview with dry_run) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankStatementResult"];
                 };
             };
             default: components["responses"]["Problem"];

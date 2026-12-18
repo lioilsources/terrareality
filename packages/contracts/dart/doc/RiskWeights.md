@@ -8,6 +8,7 @@ import 'package:terra_api/api.dart';
 ## Properties
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**enabled** | **bool** | Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). | [optional] 
 **weights** | **Map<String, int>** |  | [default to const {}]
 **defaults** | **Map<String, int>** |  | [default to const {}]
 

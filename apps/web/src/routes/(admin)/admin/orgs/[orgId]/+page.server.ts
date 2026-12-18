@@ -34,12 +34,14 @@ export const actions: Actions = {
 	update: async ({ request, params, locals }) => {
 		const f = await request.formData();
 		const opt = (k: string) => String(f.get(k) ?? '').trim() || undefined;
+		const tenantLocale = f.get('tenant_locale');
 		const { error } = await locals.api.PATCH('/v1/orgs/{orgId}', {
 			...path(params.orgId),
 			body: {
 				name: String(f.get('name') ?? ''),
 				registration_no: opt('registration_no'),
-				vat_no: opt('vat_no')
+				vat_no: opt('vat_no'),
+				tenant_locale: tenantLocale === 'cs' || tenantLocale === 'en' ? tenantLocale : undefined
 			}
 		});
 		if (error) return fail(400, { error: errorMessage(error) });

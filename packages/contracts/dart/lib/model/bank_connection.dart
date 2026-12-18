@@ -18,17 +18,20 @@ class BankConnection {
     required this.status,
     required this.iban,
     this.lastSyncedAt,
+    this.importMapping,
     required this.createdAt,
   });
 
   String id;
 
+  /// file: an account added by IBAN and fed by statement files only.
   BankConnectionProviderEnum provider;
 
   BankConnectionStatusEnum status;
 
   String iban;
 
+  /// The last sync or statement import.
   ///
   /// Please note: This property should have been non-nullable! Since the specification file
   /// does not include a default value (using the "default:" property), however, the generated
@@ -36,6 +39,14 @@ class BankConnection {
   /// Consider adding a "default:" property in the specification file to hide this note.
   ///
   DateTime? lastSyncedAt;
+
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  BankStatementMapping? importMapping;
 
   DateTime createdAt;
 
@@ -46,6 +57,7 @@ class BankConnection {
     other.status == status &&
     other.iban == iban &&
     other.lastSyncedAt == lastSyncedAt &&
+    other.importMapping == importMapping &&
     other.createdAt == createdAt;
 
   @override
@@ -56,10 +68,11 @@ class BankConnection {
     (status.hashCode) +
     (iban.hashCode) +
     (lastSyncedAt == null ? 0 : lastSyncedAt!.hashCode) +
+    (importMapping == null ? 0 : importMapping!.hashCode) +
     (createdAt.hashCode);
 
   @override
-  String toString() => 'BankConnection[id=$id, provider=$provider, status=$status, iban=$iban, lastSyncedAt=$lastSyncedAt, createdAt=$createdAt]';
+  String toString() => 'BankConnection[id=$id, provider=$provider, status=$status, iban=$iban, lastSyncedAt=$lastSyncedAt, importMapping=$importMapping, createdAt=$createdAt]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -71,6 +84,11 @@ class BankConnection {
       json[r'last_synced_at'] = this.lastSyncedAt!.toUtc().toIso8601String();
     } else {
       json[r'last_synced_at'] = null;
+    }
+    if (this.importMapping != null) {
+      json[r'import_mapping'] = this.importMapping;
+    } else {
+      json[r'import_mapping'] = null;
     }
       json[r'created_at'] = this.createdAt.toUtc().toIso8601String();
     return json;
@@ -100,6 +118,7 @@ class BankConnection {
         status: BankConnectionStatusEnum.fromJson(json[r'status'])!,
         iban: mapValueOfType<String>(json, r'iban')!,
         lastSyncedAt: mapDateTime(json, r'last_synced_at', r''),
+        importMapping: BankStatementMapping.fromJson(json[r'import_mapping']),
         createdAt: mapDateTime(json, r'created_at', r'')!,
       );
     }
@@ -156,7 +175,7 @@ class BankConnection {
   };
 }
 
-
+/// file: an account added by IBAN and fed by statement files only.
 class BankConnectionProviderEnum {
   /// Instantiate a new enum with the provided [value].
   const BankConnectionProviderEnum._(this.value);
@@ -171,11 +190,13 @@ class BankConnectionProviderEnum {
 
   static const gocardless = BankConnectionProviderEnum._(r'gocardless');
   static const mock = BankConnectionProviderEnum._(r'mock');
+  static const file = BankConnectionProviderEnum._(r'file');
 
   /// List of all possible values in this [enum][BankConnectionProviderEnum].
   static const values = <BankConnectionProviderEnum>[
     gocardless,
     mock,
+    file,
   ];
 
   static BankConnectionProviderEnum? fromJson(dynamic value) => BankConnectionProviderEnumTypeTransformer().decode(value);
@@ -216,6 +237,7 @@ class BankConnectionProviderEnumTypeTransformer {
       switch (data) {
         case r'gocardless': return BankConnectionProviderEnum.gocardless;
         case r'mock': return BankConnectionProviderEnum.mock;
+        case r'file': return BankConnectionProviderEnum.file;
         default:
           if (!allowNull) {
             throw ArgumentError('Unknown enum value to decode: $data');

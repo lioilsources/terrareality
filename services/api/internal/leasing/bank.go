@@ -26,6 +26,7 @@ type Transaction struct {
 	Currency            string
 	VariableSymbol      string
 	SpecificSymbol      string
+	ConstantSymbol      string
 	CounterpartyName    string
 	CounterpartyAccount string
 	Remittance          string

@@ -38,6 +38,7 @@ var descriptions = map[string]string{
 	"ai.moderation":     "AI verdicts for message moderation (staff decide)",
 	"ai.applications":   "AI summaries of rental applications (the landlord decides)",
 	"payments.revolut":  "Revolut Business payment links for obligation shares (landlord-direct)",
+	"portfolio.risk":    "Lease risk score: computed, stored and shown in the portfolio (off: none of it)",
 }
 
 // New creates a store over the feature_flags table with process defaults.

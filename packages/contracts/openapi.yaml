@@ -2259,9 +2259,11 @@ paths:
       summary: Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
       description: |
         Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they
-        sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`,
-        409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`,
-        422 `invalid_email`.
+        sign in with this verified address; only then do they get payment reminders. The invitation is written in
+        `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the
+        organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors:
+        409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal),
+        404 `party_not_found`, 422 `invalid_email`.
       requestBody:
         required: false
         content:
@@ -2270,9 +2272,43 @@ paths:
               type: object
               properties:
                 email: { type: string, format: email }
+                locale: { $ref: "#/components/schemas/UserLocale" }
       responses:
         "200":
           description: Invited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeaseDetail" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{orgId}/leases/{leaseId}/cancel-import:
+    parameters:
+      - { $ref: "#/components/parameters/OrgId" }
+      - { $ref: "#/components/parameters/LeaseId" }
+    post:
+      tags: [leasing]
+      operationId: cancelLeaseImport
+      summary: Cancel a wrongly imported lease without payments (to import it again with the right data)
+      description: |
+        The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported
+        with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the
+        lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every
+        ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero),
+        payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is
+        written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`,
+        409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a
+        notice instead), 422 `cancel_reason_required`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 500, description: "Why the import was wrong (shown in the event log)." }
+      responses:
+        "200":
+          description: Cancelled
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LeaseDetail" }
@@ -2635,6 +2671,73 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BankConnection" }
         default: { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{orgId}/bank/accounts:
+    post:
+      tags: [leasing]
+      operationId: addBankAccount
+      summary: Add the landlord's account by its IBAN for statement files (no open banking)
+      description: |
+        Creates a connection with provider `file`, linked at once: it is never synced and gets its transactions from
+        uploaded statements only (importBankStatement). The same IBAN again returns the existing account.
+        Errors: 422 `invalid_iban`.
+      parameters: [{ $ref: "#/components/parameters/OrgId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [iban]
+              properties:
+                iban: { type: string, maxLength: 42 }
+      responses:
+        "201":
+          description: Account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{orgId}/bank/connections/{connectionId}/statements:
+    post:
+      tags: [leasing]
+      operationId: importBankStatement
+      summary: Import a bank statement file (CSV export of the account) and match its transactions
+      description: |
+        The file is a CSV export of the account: UTF-8, UTF-16 or Windows-1250, semicolon, comma or tab separated,
+        amounts with a decimal comma or point, dates `D.M.YYYY` or `YYYY-MM-DD`; lines before the header are skipped.
+        `mapping` names the columns by their header; without it the mapping saved with the account is used, else the
+        columns are recognized from the headers of common Czech bank exports. The mapping used is saved with the
+        account when it has none yet or with `save_mapping`.
+
+        Every transaction is stored and matched exactly as one read from the bank (syncBank): the same rules, the
+        same statuses. A transaction already stored for the account is a `duplicate` and is not stored again: it is
+        recognized by the transaction id column, else by a fingerprint of the account, the day, the amount, the
+        variable symbol, the counterparty account and the message. So the same file, or an overlapping one, adds
+        nothing twice.
+
+        All or nothing: when any line cannot be read (`errors` with the line number) nothing is stored. With `dry_run`
+        the import runs and is rolled back, so the result is the exact preview. `stored` says whether the
+        transactions were written. Problems with the file as a whole have line 0: `statement_empty`,
+        `statement_too_large` (5 MB), `statement_too_long` (20 000 transactions), `statement_encoding`,
+        `mapping_required` (the columns were not recognized: `columns` lists the headers to map), `mapping_mismatch`
+        (the file has no header with the mapped columns). Line errors: `invalid_date`, `invalid_amount`,
+        `invalid_currency`, `duplicate_id`, `row_unreadable`.
+        Errors: 404 `connection_not_found`, 409 `bank_not_linked`.
+      parameters:
+        - { $ref: "#/components/parameters/OrgId" }
+        - { name: connectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BankStatementInput" }
+      responses:
+        "200":
+          description: Result (or preview with dry_run)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankStatementResult" }
+        default: { $ref: "#/components/responses/Problem" }
   /v1/orgs/{orgId}/bank/sync:
     post:
       tags: [leasing]
@@ -2848,6 +2951,7 @@ paths:
       tags: [portfolio]
       operationId: setRiskWeights
       summary: Set factor weights (0 switches a factor off); leases are rescored
+      description: "Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`)."
       requestBody:
         required: true
         content:
@@ -2896,6 +3000,7 @@ paths:
       tags: [portfolio]
       operationId: getLeaseRisk
       summary: Risk of a lease with its factors (tenants see only the payment factors)
+      description: "Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`)."
       parameters: [{ $ref: "#/components/parameters/LeaseId" }]
       responses:
         "200":
@@ -3620,6 +3725,8 @@ components:
         registration_no: { type: string }
         vat_no: { type: string }
         jurisdiction_code: { type: string }
+        # Always sent. Language of the messages to tenants who have no account yet (invitations), unless their lease has its own.
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         created_at: { type: string, format: date-time }
     OrgMembership:
       type: object
@@ -3635,6 +3742,8 @@ components:
         registration_no: { type: string, pattern: '^[0-9]{6,10}$' }
         vat_no: { type: string, maxLength: 20 }
         jurisdiction_code: { type: string, pattern: '^[A-Z]{2}$' }
+        # Unchanged when omitted (cs for a new organization).
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
     Member:
       type: object
       required: [user_id, display_name, role, verification_level, joined_at]
@@ -4743,6 +4852,8 @@ components:
         unit_label: { type: string, maxLength: 120 }
         cutover_on: { type: string, format: date, description: "Payments are tracked from this day (default: the first day of next month)." }
         variable_symbol: { type: string, pattern: "^[0-9]{1,10}$", description: "The tenants' existing variable symbol (leading zeros are dropped)." }
+        # Language of the messages to the tenants of this lease (default: the organization's).
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         parties: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/LeaseImportPartyInput" } }
     LeaseSummary:
       type: object
@@ -4828,6 +4939,9 @@ components:
         services_amount: { type: integer, format: int64 }
         deposit_held: { type: boolean, description: "Imported lease: the landlord collected the deposit before the cutover (not scheduled)." }
         contract_scan_url: { type: string, description: "Imported lease: short-lived download link of the paper contract's scan." }
+        import_cancellable: { type: boolean, description: "Landlord view of an imported lease: it runs and no payment was recorded, so a wrong import can be cancelled (cancelLeaseImport)." }
+        # Always sent. Language of the messages to tenants who have no account yet (invitations): the lease's own, else the organization's. A tenant with an account gets their account's language.
+        tenant_locale: { $ref: "#/components/schemas/UserLocale" }
         clauses: { type: array, items: { type: string } }
         change_request: { type: string }
         parties: { type: array, items: { $ref: "#/components/schemas/LeaseParty" } }
@@ -4888,10 +5002,11 @@ components:
       required: [id, provider, status, iban, created_at]
       properties:
         id: { type: string, format: uuid }
-        provider: { type: string, enum: [gocardless, mock] }
+        provider: { type: string, enum: [gocardless, mock, file], description: "file: an account added by IBAN and fed by statement files only." }
         status: { type: string, enum: [pending, linked, expired, error] }
         iban: { type: string }
-        last_synced_at: { type: string, format: date-time }
+        last_synced_at: { type: string, format: date-time, description: The last sync or statement import. }
+        import_mapping: { $ref: "#/components/schemas/BankStatementMapping" }
         created_at: { type: string, format: date-time }
     BankLink:
       type: object
@@ -4909,11 +5024,78 @@ components:
         currency: { type: string }
         variable_symbol: { type: string }
         specific_symbol: { type: string }
+        constant_symbol: { type: string }
         counterparty_name: { type: string }
         remittance: { type: string }
         match_status: { type: string, enum: [unmatched, matched, suggested, ignored] }
         share_id: { type: string, format: uuid }
         match_note: { type: string }
+    BankStatementMapping:
+      type: object
+      description: Columns of a statement export, each named by its header text. `date` and `amount` are required for an import; without `currency` the amounts are CZK.
+      properties:
+        date: { type: string, maxLength: 100, description: Booking date. }
+        amount: { type: string, maxLength: 100, description: "Signed amount in major units (incoming positive)." }
+        currency: { type: string, maxLength: 100 }
+        variable_symbol: { type: string, maxLength: 100 }
+        specific_symbol: { type: string, maxLength: 100 }
+        constant_symbol: { type: string, maxLength: 100 }
+        counterparty_account: { type: string, maxLength: 100 }
+        counterparty_bank_code: { type: string, maxLength: 100, description: "Appended to the counterparty account when the export has it in its own column." }
+        counterparty_name: { type: string, maxLength: 100 }
+        message: { type: string, maxLength: 100, description: "Message for the recipient (symbols written only there are found too)." }
+        transaction_id: { type: string, maxLength: 100, description: "The bank's id of the transaction; without it duplicates are recognized by a fingerprint." }
+    BankStatementInput:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, format: byte, maxLength: 7000000, description: "The file, base64 (at most 5 MB)." }
+        filename: { type: string, maxLength: 200, description: Kept in the audit log. }
+        mapping: { $ref: "#/components/schemas/BankStatementMapping" }
+        save_mapping: { type: boolean, description: "Save the mapping used with the account (always saved when the account has none)." }
+        dry_run: { type: boolean, description: Preview only; nothing is stored. }
+    BankStatementError:
+      type: object
+      required: [line, code, message]
+      properties:
+        line: { type: integer, description: "Line of the file (1 = the first line); 0 for the file as a whole." }
+        code: { type: string }
+        message: { type: string }
+    BankStatementRow:
+      type: object
+      required: [line, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, message, status]
+      properties:
+        line: { type: integer }
+        booked_on: { type: string, format: date }
+        amount: { type: integer, format: int64, description: "Minor units, incoming positive." }
+        currency: { type: string }
+        variable_symbol: { type: string }
+        specific_symbol: { type: string }
+        counterparty_name: { type: string }
+        counterparty_account: { type: string }
+        message: { type: string }
+        status: { type: string, enum: [new, duplicate], description: "duplicate: already stored for the account, not stored again." }
+        match_status: { type: string, enum: [unmatched, matched, suggested, ignored], description: "What the matching did with a new transaction; for a duplicate the status of the stored one." }
+        match_note: { type: string }
+    BankStatementResult:
+      type: object
+      required: [dry_run, stored, encoding, columns, mapping, total, new, duplicates, matched, suggested, unmatched, ignored, errors, rows, rows_truncated]
+      properties:
+        dry_run: { type: boolean }
+        stored: { type: boolean, description: "The transactions were written (false for a dry run and when the file has errors)." }
+        encoding: { type: string, description: "utf-8, utf-16 or windows-1250 (empty when the file could not be decoded)." }
+        columns: { type: array, items: { type: string }, description: The header row of the file. }
+        mapping: { $ref: "#/components/schemas/BankStatementMapping" }
+        total: { type: integer, description: Transactions in the file. }
+        new: { type: integer }
+        duplicates: { type: integer }
+        matched: { type: integer, description: New transactions matched automatically. }
+        suggested: { type: integer, description: New transactions with a suggestion for the landlord to confirm. }
+        unmatched: { type: integer }
+        ignored: { type: integer, description: New outgoing transactions. }
+        errors: { type: array, items: { $ref: "#/components/schemas/BankStatementError" } }
+        rows: { type: array, items: { $ref: "#/components/schemas/BankStatementRow" }, description: The first 200 transactions of the file. }
+        rows_truncated: { type: boolean }
     BankOverview:
       type: object
       required: [connections, transactions]
@@ -4986,6 +5168,7 @@ components:
       required: [role, rows, groups, totals]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+        risk_enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`); off: rows carry no `risk_score` and `risk_band`, and the CSV/XLSX columns are empty." }
         rows: { type: array, items: { $ref: "#/components/schemas/RentRollRow" } }
         groups: { type: array, items: { $ref: "#/components/schemas/PortfolioGroup" } }
         totals:
@@ -5042,6 +5225,7 @@ components:
       required: [role, currency, leases, vacant, monthly, debt, period, expected, received, cities, concentration, attention, trend]
       properties:
         role: { $ref: "#/components/schemas/Role" }
+        risk_enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). When off no score is computed, stored or returned: `weighted_risk`, `band` and `high_risk` items are absent." }
         currency: { type: string }
         leases: { type: integer }
         vacant: { type: integer }
@@ -5156,6 +5340,7 @@ components:
       type: object
       required: [weights, defaults]
       properties:
+        enabled: { type: boolean, description: "Always sent. The lease risk score is switched on (feature flag `portfolio.risk`)." }
         weights: { type: object, maxProperties: 32, additionalProperties: { type: integer } }
         defaults: { type: object, maxProperties: 32, additionalProperties: { type: integer } }
     PortfolioSummary:

@@ -14,12 +14,22 @@ class RentRoll {
   /// Returns a new [RentRoll] instance.
   RentRoll({
     required this.role,
+    this.riskEnabled,
     this.rows = const [],
     this.groups = const [],
     required this.totals,
   });
 
   Role role;
+
+  /// Always sent. The lease risk score is switched on (feature flag `portfolio.risk`); off: rows carry no `risk_score` and `risk_band`, and the CSV/XLSX columns are empty.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? riskEnabled;
 
   List<RentRollRow> rows;
 
@@ -30,6 +40,7 @@ class RentRoll {
   @override
   bool operator ==(Object other) => identical(this, other) || other is RentRoll &&
     other.role == role &&
+    other.riskEnabled == riskEnabled &&
     _deepEquality.equals(other.rows, rows) &&
     _deepEquality.equals(other.groups, groups) &&
     other.totals == totals;
@@ -38,16 +49,22 @@ class RentRoll {
   int get hashCode =>
     // ignore: unnecessary_parenthesis
     (role.hashCode) +
+    (riskEnabled == null ? 0 : riskEnabled!.hashCode) +
     (rows.hashCode) +
     (groups.hashCode) +
     (totals.hashCode);
 
   @override
-  String toString() => 'RentRoll[role=$role, rows=$rows, groups=$groups, totals=$totals]';
+  String toString() => 'RentRoll[role=$role, riskEnabled=$riskEnabled, rows=$rows, groups=$groups, totals=$totals]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
       json[r'role'] = this.role;
+    if (this.riskEnabled != null) {
+      json[r'risk_enabled'] = this.riskEnabled;
+    } else {
+      json[r'risk_enabled'] = null;
+    }
       json[r'rows'] = this.rows;
       json[r'groups'] = this.groups;
       json[r'totals'] = this.totals;
@@ -74,6 +91,7 @@ class RentRoll {
 
       return RentRoll(
         role: Role.fromJson(json[r'role'])!,
+        riskEnabled: mapValueOfType<bool>(json, r'risk_enabled'),
         rows: RentRollRow.listFromJson(json[r'rows']),
         groups: PortfolioGroup.listFromJson(json[r'groups']),
         totals: RentRollTotals.fromJson(json[r'totals'])!,

@@ -9,6 +9,8 @@ All URIs are relative to *http://localhost:8080*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
+[**addBankAccount**](LeasingApi.md#addbankaccount) | **POST** /v1/orgs/{orgId}/bank/accounts | Add the landlord's account by its IBAN for statement files (no open banking)
+[**cancelLeaseImport**](LeasingApi.md#cancelleaseimport) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/cancel-import | Cancel a wrongly imported lease without payments (to import it again with the right data)
 [**completeContractScanUpload**](LeasingApi.md#completecontractscanupload) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/contract-scan/complete | Check the uploaded scan and attach it as the lease's contract scan
 [**confirmLeaseSettlement**](LeasingApi.md#confirmleasesettlement) | **POST** /v1/leases/{leaseId}/settlement | Confirm the deposit settlement after the lease ended (all parties settle the lease)
 [**connectBank**](LeasingApi.md#connectbank) | **POST** /v1/orgs/{orgId}/bank/connections | Link the landlord's account (open banking AIS, read only)
@@ -21,6 +23,7 @@ Method | HTTP request | Description
 [**getLeaseLedger**](LeasingApi.md#getleaseledger) | **GET** /v1/leases/{leaseId}/ledger | Double-entry ledger of the lease (JSON, or CSV with format=csv)
 [**getShareQR**](LeasingApi.md#getshareqr) | **GET** /v1/obligation-shares/{shareId}/qr | QR payment (QR Platba / SPAYD) of one open share as a PNG image
 [**giveLeaseNotice**](LeasingApi.md#giveleasenotice) | **POST** /v1/leases/{leaseId}/notice | Give notice; the lease ends after the notice period
+[**importBankStatement**](LeasingApi.md#importbankstatement) | **POST** /v1/orgs/{orgId}/bank/connections/{connectionId}/statements | Import a bank statement file (CSV export of the account) and match its transactions
 [**importLease**](LeasingApi.md#importlease) | **POST** /v1/orgs/{orgId}/leases/import | Import an existing lease signed on paper (no signing round; payments tracked from the cutover)
 [**inviteLeaseParty**](LeasingApi.md#inviteleaseparty) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite | Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
 [**listLeaseObligations**](LeasingApi.md#listleaseobligations) | **GET** /v1/leases/{leaseId}/obligations | Payment schedule split between parties, with QR payments (SPAYD) for open shares
@@ -34,6 +37,110 @@ Method | HTTP request | Description
 [**syncBank**](LeasingApi.md#syncbank) | **POST** /v1/orgs/{orgId}/bank/sync | Fetch and match new transactions now
 [**updateLease**](LeasingApi.md#updatelease) | **PUT** /v1/orgs/{orgId}/leases/{leaseId} | Edit a draft or a lease in negotiation
 
+
+# **addBankAccount**
+> BankConnection addBankAccount(orgId, addBankAccountRequest)
+
+Add the landlord's account by its IBAN for statement files (no open banking)
+
+Creates a connection with provider `file`, linked at once: it is never synced and gets its transactions from uploaded statements only (importBankStatement). The same IBAN again returns the existing account. Errors: 422 `invalid_iban`. 
+
+### Example
+```dart
+import 'package:terra_api/api.dart';
+// TODO Configure HTTP Bearer authorization: bearerAuth
+// Case 1. Use String Token
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken('YOUR_ACCESS_TOKEN');
+// Case 2. Use Function which generate token.
+// String yourTokenGeneratorFunction() { ... }
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken(yourTokenGeneratorFunction);
+
+final api_instance = LeasingApi();
+final orgId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final addBankAccountRequest = AddBankAccountRequest(); // AddBankAccountRequest | 
+
+try {
+    final result = api_instance.addBankAccount(orgId, addBankAccountRequest);
+    print(result);
+} catch (e) {
+    print('Exception when calling LeasingApi->addBankAccount: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **orgId** | **String**|  | 
+ **addBankAccountRequest** | [**AddBankAccountRequest**](AddBankAccountRequest.md)|  | 
+
+### Return type
+
+[**BankConnection**](BankConnection.md)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json, application/problem+json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **cancelLeaseImport**
+> LeaseDetail cancelLeaseImport(orgId, leaseId, cancelLeaseImportRequest)
+
+Cancel a wrongly imported lease without payments (to import it again with the right data)
+
+The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+
+### Example
+```dart
+import 'package:terra_api/api.dart';
+// TODO Configure HTTP Bearer authorization: bearerAuth
+// Case 1. Use String Token
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken('YOUR_ACCESS_TOKEN');
+// Case 2. Use Function which generate token.
+// String yourTokenGeneratorFunction() { ... }
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken(yourTokenGeneratorFunction);
+
+final api_instance = LeasingApi();
+final orgId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final leaseId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final cancelLeaseImportRequest = CancelLeaseImportRequest(); // CancelLeaseImportRequest | 
+
+try {
+    final result = api_instance.cancelLeaseImport(orgId, leaseId, cancelLeaseImportRequest);
+    print(result);
+} catch (e) {
+    print('Exception when calling LeasingApi->cancelLeaseImport: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **orgId** | **String**|  | 
+ **leaseId** | **String**|  | 
+ **cancelLeaseImportRequest** | [**CancelLeaseImportRequest**](CancelLeaseImportRequest.md)|  | 
+
+### Return type
+
+[**LeaseDetail**](LeaseDetail.md)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json, application/problem+json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **completeContractScanUpload**
 > LeaseDetail completeContractScanUpload(orgId, leaseId, completeIncomeUploadRequest)
@@ -631,6 +738,59 @@ Name | Type | Description  | Notes
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
+# **importBankStatement**
+> BankStatementResult importBankStatement(orgId, connectionId, bankStatementInput)
+
+Import a bank statement file (CSV export of the account) and match its transactions
+
+The file is a CSV export of the account: UTF-8, UTF-16 or Windows-1250, semicolon, comma or tab separated, amounts with a decimal comma or point, dates `D.M.YYYY` or `YYYY-MM-DD`; lines before the header are skipped. `mapping` names the columns by their header; without it the mapping saved with the account is used, else the columns are recognized from the headers of common Czech bank exports. The mapping used is saved with the account when it has none yet or with `save_mapping`.  Every transaction is stored and matched exactly as one read from the bank (syncBank): the same rules, the same statuses. A transaction already stored for the account is a `duplicate` and is not stored again: it is recognized by the transaction id column, else by a fingerprint of the account, the day, the amount, the variable symbol, the counterparty account and the message. So the same file, or an overlapping one, adds nothing twice.  All or nothing: when any line cannot be read (`errors` with the line number) nothing is stored. With `dry_run` the import runs and is rolled back, so the result is the exact preview. `stored` says whether the transactions were written. Problems with the file as a whole have line 0: `statement_empty`, `statement_too_large` (5 MB), `statement_too_long` (20 000 transactions), `statement_encoding`, `mapping_required` (the columns were not recognized: `columns` lists the headers to map), `mapping_mismatch` (the file has no header with the mapped columns). Line errors: `invalid_date`, `invalid_amount`, `invalid_currency`, `duplicate_id`, `row_unreadable`. Errors: 404 `connection_not_found`, 409 `bank_not_linked`. 
+
+### Example
+```dart
+import 'package:terra_api/api.dart';
+// TODO Configure HTTP Bearer authorization: bearerAuth
+// Case 1. Use String Token
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken('YOUR_ACCESS_TOKEN');
+// Case 2. Use Function which generate token.
+// String yourTokenGeneratorFunction() { ... }
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken(yourTokenGeneratorFunction);
+
+final api_instance = LeasingApi();
+final orgId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final connectionId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final bankStatementInput = BankStatementInput(); // BankStatementInput | 
+
+try {
+    final result = api_instance.importBankStatement(orgId, connectionId, bankStatementInput);
+    print(result);
+} catch (e) {
+    print('Exception when calling LeasingApi->importBankStatement: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **orgId** | **String**|  | 
+ **connectionId** | **String**|  | 
+ **bankStatementInput** | [**BankStatementInput**](BankStatementInput.md)|  | 
+
+### Return type
+
+[**BankStatementResult**](BankStatementResult.md)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json, application/problem+json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **importLease**
 > LeaseDetail importLease(orgId, leaseImportInput)
 
@@ -687,7 +847,7 @@ Name | Type | Description  | Notes
 
 Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
 
-Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
+Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. The invitation is written in `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
 
 ### Example
 ```dart

@@ -130,6 +130,67 @@ func (q *Queries) AddSplitPayment(ctx context.Context, arg AddSplitPaymentParams
 	return i, err
 }
 
+const bankTransactionByExternalID = `-- name: BankTransactionByExternalID :one
+SELECT id, org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, remittance, match_status, split_id, match_note, created_at, constant_symbol FROM bank_transactions WHERE connection_id = $1 AND external_id = $2
+`
+
+type BankTransactionByExternalIDParams struct {
+	ConnectionID uuid.UUID `json:"connection_id"`
+	ExternalID   string    `json:"external_id"`
+}
+
+func (q *Queries) BankTransactionByExternalID(ctx context.Context, arg BankTransactionByExternalIDParams) (BankTransaction, error) {
+	row := q.db.QueryRow(ctx, bankTransactionByExternalID, arg.ConnectionID, arg.ExternalID)
+	var i BankTransaction
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ConnectionID,
+		&i.ExternalID,
+		&i.BookedOn,
+		&i.Amount,
+		&i.Currency,
+		&i.VariableSymbol,
+		&i.SpecificSymbol,
+		&i.CounterpartyName,
+		&i.CounterpartyAccount,
+		&i.Remittance,
+		&i.MatchStatus,
+		&i.SplitID,
+		&i.MatchNote,
+		&i.CreatedAt,
+		&i.ConstantSymbol,
+	)
+	return i, err
+}
+
+const cancelImportedLease = `-- name: CancelImportedLease :execrows
+UPDATE leases SET state = 'cancelled'
+WHERE id = $1 AND origin = 'imported' AND state IN ('signed', 'active', 'notice_given')
+`
+
+// A wrongly imported, still running lease becomes cancelled (system context,
+// after the landlord's access was checked); its variable symbol is free again.
+func (q *Queries) CancelImportedLease(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelImportedLease, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cancelLeaseObligations = `-- name: CancelLeaseObligations :execrows
+UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open'
+`
+
+func (q *Queries) CancelLeaseObligations(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelLeaseObligations, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelObligationsAfter = `-- name: CancelObligationsAfter :exec
 UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open' AND due_on > $2
 `
@@ -142,6 +203,35 @@ type CancelObligationsAfterParams struct {
 func (q *Queries) CancelObligationsAfter(ctx context.Context, arg CancelObligationsAfterParams) error {
 	_, err := q.db.Exec(ctx, cancelObligationsAfter, arg.LeaseID, arg.DueOn)
 	return err
+}
+
+const cancellableImportedLeaseIDs = `-- name: CancellableImportedLeaseIDs :many
+SELECT l.id FROM leases l
+WHERE l.org_id = $1 AND l.origin = 'imported' AND l.state IN ('signed', 'active', 'notice_given')
+  AND NOT EXISTS (SELECT 1 FROM obligation_splits s WHERE s.lease_id = l.id AND s.paid_amount > 0)
+ORDER BY l.code
+`
+
+// System context (terractl): running imported leases of an organization
+// without any recorded payment, in import order.
+func (q *Queries) CancellableImportedLeaseIDs(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, cancellableImportedLeaseIDs, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const claimLeaseParties = `-- name: ClaimLeaseParties :exec
@@ -240,7 +330,7 @@ func (q *Queries) CountPendingSignatures(ctx context.Context, documentID uuid.UU
 const createBankConnection = `-- name: CreateBankConnection :one
 
 INSERT INTO bank_connections (org_id, provider, institution_id, requisition_id, status, created_by)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping
 `
 
 type CreateBankConnectionParams struct {
@@ -276,6 +366,42 @@ func (q *Queries) CreateBankConnection(ctx context.Context, arg CreateBankConnec
 		&i.LastSyncedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.ImportMapping,
+	)
+	return i, err
+}
+
+const createFileBankAccount = `-- name: CreateFileBankAccount :one
+INSERT INTO bank_connections (org_id, provider, account_id, iban, status, created_by)
+VALUES ($1, 'file', $3::text, $3::text, 'linked', $2)
+ON CONFLICT (org_id, iban) WHERE provider = 'file' DO UPDATE SET status = 'linked'
+RETURNING id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping
+`
+
+type CreateFileBankAccountParams struct {
+	OrgID     uuid.UUID  `json:"org_id"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	Iban      string     `json:"iban"`
+}
+
+// An account fed by statement files: linked at once. The same IBAN again
+// returns the existing account.
+func (q *Queries) CreateFileBankAccount(ctx context.Context, arg CreateFileBankAccountParams) (BankConnection, error) {
+	row := q.db.QueryRow(ctx, createFileBankAccount, arg.OrgID, arg.CreatedBy, arg.Iban)
+	var i BankConnection
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Provider,
+		&i.InstitutionID,
+		&i.RequisitionID,
+		&i.AccountID,
+		&i.Iban,
+		&i.Status,
+		&i.LastSyncedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ImportMapping,
 	)
 	return i, err
 }
@@ -286,7 +412,7 @@ INSERT INTO leases (org_id, listing_id, application_id, jurisdiction_code, curre
   property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day,
   notice_months, payee_iban, payee_name, clauses, terms, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
-RETURNING id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id
+RETURNING id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale
 `
 
 type CreateLeaseParams struct {
@@ -379,6 +505,7 @@ func (q *Queries) CreateLease(ctx context.Context, arg CreateLeaseParams) (Lease
 		&i.VariableSymbol,
 		&i.DepositHeld,
 		&i.ContractMediaID,
+		&i.TenantLocale,
 	)
 	return i, err
 }
@@ -445,7 +572,7 @@ func (q *Queries) FirstOrgOwner(ctx context.Context, orgID uuid.UUID) (uuid.UUID
 }
 
 const getBankConnection = `-- name: GetBankConnection :one
-SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at FROM bank_connections WHERE id = $1
+SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping FROM bank_connections WHERE id = $1
 `
 
 func (q *Queries) GetBankConnection(ctx context.Context, id uuid.UUID) (BankConnection, error) {
@@ -463,12 +590,13 @@ func (q *Queries) GetBankConnection(ctx context.Context, id uuid.UUID) (BankConn
 		&i.LastSyncedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.ImportMapping,
 	)
 	return i, err
 }
 
 const getBankTransaction = `-- name: GetBankTransaction :one
-SELECT id, org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, remittance, match_status, split_id, match_note, created_at FROM bank_transactions WHERE id = $1
+SELECT id, org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, remittance, match_status, split_id, match_note, created_at, constant_symbol FROM bank_transactions WHERE id = $1
 `
 
 func (q *Queries) GetBankTransaction(ctx context.Context, id uuid.UUID) (BankTransaction, error) {
@@ -491,12 +619,13 @@ func (q *Queries) GetBankTransaction(ctx context.Context, id uuid.UUID) (BankTra
 		&i.SplitID,
 		&i.MatchNote,
 		&i.CreatedAt,
+		&i.ConstantSymbol,
 	)
 	return i, err
 }
 
 const getLease = `-- name: GetLease :one
-SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id FROM leases WHERE id = $1
+SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale FROM leases WHERE id = $1
 `
 
 func (q *Queries) GetLease(ctx context.Context, id uuid.UUID) (Lease, error) {
@@ -542,6 +671,7 @@ func (q *Queries) GetLease(ctx context.Context, id uuid.UUID) (Lease, error) {
 		&i.VariableSymbol,
 		&i.DepositHeld,
 		&i.ContractMediaID,
+		&i.TenantLocale,
 	)
 	return i, err
 }
@@ -568,7 +698,7 @@ func (q *Queries) GetLeaseDocument(ctx context.Context, id uuid.UUID) (LeaseDocu
 }
 
 const getLeaseForUpdate = `-- name: GetLeaseForUpdate :one
-SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id FROM leases WHERE id = $1 FOR UPDATE
+SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale FROM leases WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetLeaseForUpdate(ctx context.Context, id uuid.UUID) (Lease, error) {
@@ -614,6 +744,7 @@ func (q *Queries) GetLeaseForUpdate(ctx context.Context, id uuid.UUID) (Lease, e
 		&i.VariableSymbol,
 		&i.DepositHeld,
 		&i.ContractMediaID,
+		&i.TenantLocale,
 	)
 	return i, err
 }
@@ -681,13 +812,14 @@ const importLease = `-- name: ImportLease :one
 
 INSERT INTO leases (org_id, listing_id, jurisdiction_code, currency, state, template, template_version,
   property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day,
-  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held)
+  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held,
+  tenant_locale)
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9, $10,
   $11, $12, $13, $14, $15,
   $16, $17, $18, '{}', '{}'::jsonb, $19,
-  'imported', $20, $21, $22)
-RETURNING id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id
+  'imported', $20, $21, $22, $23)
+RETURNING id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale
 `
 
 type ImportLeaseParams struct {
@@ -713,6 +845,7 @@ type ImportLeaseParams struct {
 	CutoverOn        pgtype.Date `json:"cutover_on"`
 	VariableSymbol   *string     `json:"variable_symbol"`
 	DepositHeld      bool        `json:"deposit_held"`
+	TenantLocale     *string     `json:"tenant_locale"`
 }
 
 // ---------------------------------------------------------------------------
@@ -742,6 +875,7 @@ func (q *Queries) ImportLease(ctx context.Context, arg ImportLeaseParams) (Lease
 		arg.CutoverOn,
 		arg.VariableSymbol,
 		arg.DepositHeld,
+		arg.TenantLocale,
 	)
 	var i Lease
 	err := row.Scan(
@@ -784,16 +918,17 @@ func (q *Queries) ImportLease(ctx context.Context, arg ImportLeaseParams) (Lease
 		&i.VariableSymbol,
 		&i.DepositHeld,
 		&i.ContractMediaID,
+		&i.TenantLocale,
 	)
 	return i, err
 }
 
 const insertBankTransaction = `-- name: InsertBankTransaction :one
 INSERT INTO bank_transactions (org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol,
-  specific_symbol, counterparty_name, counterparty_account, remittance)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  specific_symbol, counterparty_name, counterparty_account, remittance, constant_symbol)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (connection_id, external_id) DO NOTHING
-RETURNING id, org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, remittance, match_status, split_id, match_note, created_at
+RETURNING id, org_id, connection_id, external_id, booked_on, amount, currency, variable_symbol, specific_symbol, counterparty_name, counterparty_account, remittance, match_status, split_id, match_note, created_at, constant_symbol
 `
 
 type InsertBankTransactionParams struct {
@@ -808,6 +943,7 @@ type InsertBankTransactionParams struct {
 	CounterpartyName    string      `json:"counterparty_name"`
 	CounterpartyAccount string      `json:"counterparty_account"`
 	Remittance          string      `json:"remittance"`
+	ConstantSymbol      string      `json:"constant_symbol"`
 }
 
 func (q *Queries) InsertBankTransaction(ctx context.Context, arg InsertBankTransactionParams) (BankTransaction, error) {
@@ -823,6 +959,7 @@ func (q *Queries) InsertBankTransaction(ctx context.Context, arg InsertBankTrans
 		arg.CounterpartyName,
 		arg.CounterpartyAccount,
 		arg.Remittance,
+		arg.ConstantSymbol,
 	)
 	var i BankTransaction
 	err := row.Scan(
@@ -842,6 +979,7 @@ func (q *Queries) InsertBankTransaction(ctx context.Context, arg InsertBankTrans
 		&i.SplitID,
 		&i.MatchNote,
 		&i.CreatedAt,
+		&i.ConstantSymbol,
 	)
 	return i, err
 }
@@ -1210,10 +1348,40 @@ func (q *Queries) LeaseNoticeGiven(ctx context.Context, leaseID uuid.UUID) (bool
 	return column_1, err
 }
 
-const linkedBankConnections = `-- name: LinkedBankConnections :many
-SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at FROM bank_connections WHERE status = 'linked' ORDER BY last_synced_at NULLS FIRST LIMIT 200
+const leasePaidTotal = `-- name: LeasePaidTotal :one
+SELECT coalesce(sum(paid_amount), 0)::bigint FROM obligation_splits WHERE lease_id = $1
 `
 
+// Everything recorded as paid on the lease's shares. Cancelling an import
+// needs zero: a paid share has ledger and event entries that must stay.
+func (q *Queries) LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, leasePaidTotal, leaseID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const leaseTenantLocale = `-- name: LeaseTenantLocale :one
+SELECT coalesce(l.tenant_locale, o.tenant_locale, 'cs')::text AS locale
+FROM leases l LEFT JOIN organizations o ON o.id = l.org_id
+WHERE l.id = $1
+`
+
+// The language that applies to a lease: its own, else the organization's
+// (a tenant does not see the organization's row: cs then, and it is the
+// landlord who needs the answer).
+func (q *Queries) LeaseTenantLocale(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, leaseTenantLocale, id)
+	var locale string
+	err := row.Scan(&locale)
+	return locale, err
+}
+
+const linkedBankConnections = `-- name: LinkedBankConnections :many
+SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping FROM bank_connections WHERE status = 'linked' AND provider <> 'file' ORDER BY last_synced_at NULLS FIRST LIMIT 200
+`
+
+// Connections the periodic sync reads; file accounts have no provider behind them.
 func (q *Queries) LinkedBankConnections(ctx context.Context) ([]BankConnection, error) {
 	rows, err := q.db.Query(ctx, linkedBankConnections)
 	if err != nil {
@@ -1235,6 +1403,7 @@ func (q *Queries) LinkedBankConnections(ctx context.Context) ([]BankConnection, 
 			&i.LastSyncedAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.ImportMapping,
 		); err != nil {
 			return nil, err
 		}
@@ -1247,7 +1416,7 @@ func (q *Queries) LinkedBankConnections(ctx context.Context) ([]BankConnection, 
 }
 
 const listBankConnections = `-- name: ListBankConnections :many
-SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at FROM bank_connections WHERE org_id = $1 ORDER BY created_at
+SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping FROM bank_connections WHERE org_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListBankConnections(ctx context.Context, orgID uuid.UUID) ([]BankConnection, error) {
@@ -1271,6 +1440,7 @@ func (q *Queries) ListBankConnections(ctx context.Context, orgID uuid.UUID) ([]B
 			&i.LastSyncedAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.ImportMapping,
 		); err != nil {
 			return nil, err
 		}
@@ -1283,7 +1453,7 @@ func (q *Queries) ListBankConnections(ctx context.Context, orgID uuid.UUID) ([]B
 }
 
 const listBankTransactions = `-- name: ListBankTransactions :many
-SELECT t.id, t.org_id, t.connection_id, t.external_id, t.booked_on, t.amount, t.currency, t.variable_symbol, t.specific_symbol, t.counterparty_name, t.counterparty_account, t.remittance, t.match_status, t.split_id, t.match_note, t.created_at FROM bank_transactions t WHERE t.org_id = $1
+SELECT t.id, t.org_id, t.connection_id, t.external_id, t.booked_on, t.amount, t.currency, t.variable_symbol, t.specific_symbol, t.counterparty_name, t.counterparty_account, t.remittance, t.match_status, t.split_id, t.match_note, t.created_at, t.constant_symbol FROM bank_transactions t WHERE t.org_id = $1
   AND ($2::text IS NULL OR t.match_status = $2::text)
   AND ($3::uuid IS NULL
     OR (t.booked_on, t.created_at, t.id) < (SELECT x.booked_on, x.created_at, x.id FROM bank_transactions x WHERE x.id = $3::uuid))
@@ -1329,6 +1499,7 @@ func (q *Queries) ListBankTransactions(ctx context.Context, arg ListBankTransact
 			&i.SplitID,
 			&i.MatchNote,
 			&i.CreatedAt,
+			&i.ConstantSymbol,
 		); err != nil {
 			return nil, err
 		}
@@ -1500,7 +1671,7 @@ func (q *Queries) ListLedger(ctx context.Context, leaseID uuid.UUID) ([]ListLedg
 }
 
 const listMyLeases = `-- name: ListMyLeases :many
-SELECT l.id, l.org_id, l.listing_id, l.application_id, l.code, l.jurisdiction_code, l.currency, l.state, l.template, l.template_version, l.property_address, l.unit_label, l.starts_on, l.ends_on, l.rent_amount, l.services_amount, l.deposit_amount, l.due_day, l.notice_months, l.payee_iban, l.payee_name, l.clauses, l.terms, l.change_request, l.notice_on, l.workflow_id, l.created_by, l.created_at, l.updated_at, l.signed_at, l.unit_id, l.admin_path, l.lat, l.lng, l.origin, l.cutover_on, l.variable_symbol, l.deposit_held, l.contract_media_id, coalesce(org_display_name(l.org_id), '')::text AS org_name
+SELECT l.id, l.org_id, l.listing_id, l.application_id, l.code, l.jurisdiction_code, l.currency, l.state, l.template, l.template_version, l.property_address, l.unit_label, l.starts_on, l.ends_on, l.rent_amount, l.services_amount, l.deposit_amount, l.due_day, l.notice_months, l.payee_iban, l.payee_name, l.clauses, l.terms, l.change_request, l.notice_on, l.workflow_id, l.created_by, l.created_at, l.updated_at, l.signed_at, l.unit_id, l.admin_path, l.lat, l.lng, l.origin, l.cutover_on, l.variable_symbol, l.deposit_held, l.contract_media_id, l.tenant_locale, coalesce(org_display_name(l.org_id), '')::text AS org_name
 FROM leases l
 WHERE l.id IN (SELECT p.lease_id FROM lease_parties p WHERE p.user_id = $1)
 ORDER BY l.created_at DESC
@@ -1546,6 +1717,7 @@ type ListMyLeasesRow struct {
 	VariableSymbol   *string     `json:"variable_symbol"`
 	DepositHeld      bool        `json:"deposit_held"`
 	ContractMediaID  *uuid.UUID  `json:"contract_media_id"`
+	TenantLocale     *string     `json:"tenant_locale"`
 	OrgName          string      `json:"org_name"`
 }
 
@@ -1598,6 +1770,7 @@ func (q *Queries) ListMyLeases(ctx context.Context, userID *uuid.UUID) ([]ListMy
 			&i.VariableSymbol,
 			&i.DepositHeld,
 			&i.ContractMediaID,
+			&i.TenantLocale,
 			&i.OrgName,
 		); err != nil {
 			return nil, err
@@ -1671,7 +1844,7 @@ func (q *Queries) ListObligations(ctx context.Context, leaseID uuid.UUID) ([]Lis
 }
 
 const listOrgLeases = `-- name: ListOrgLeases :many
-SELECT l.id, l.org_id, l.listing_id, l.application_id, l.code, l.jurisdiction_code, l.currency, l.state, l.template, l.template_version, l.property_address, l.unit_label, l.starts_on, l.ends_on, l.rent_amount, l.services_amount, l.deposit_amount, l.due_day, l.notice_months, l.payee_iban, l.payee_name, l.clauses, l.terms, l.change_request, l.notice_on, l.workflow_id, l.created_by, l.created_at, l.updated_at, l.signed_at, l.unit_id, l.admin_path, l.lat, l.lng, l.origin, l.cutover_on, l.variable_symbol, l.deposit_held, l.contract_media_id, (SELECT string_agg(p.name, ', ' ORDER BY p.position) FROM lease_parties p
+SELECT l.id, l.org_id, l.listing_id, l.application_id, l.code, l.jurisdiction_code, l.currency, l.state, l.template, l.template_version, l.property_address, l.unit_label, l.starts_on, l.ends_on, l.rent_amount, l.services_amount, l.deposit_amount, l.due_day, l.notice_months, l.payee_iban, l.payee_name, l.clauses, l.terms, l.change_request, l.notice_on, l.workflow_id, l.created_by, l.created_at, l.updated_at, l.signed_at, l.unit_id, l.admin_path, l.lat, l.lng, l.origin, l.cutover_on, l.variable_symbol, l.deposit_held, l.contract_media_id, l.tenant_locale, (SELECT string_agg(p.name, ', ' ORDER BY p.position) FROM lease_parties p
   WHERE p.lease_id = l.id AND p.role <> 'landlord')::text AS tenant_names
 FROM leases l WHERE l.org_id = $1
   AND ($2::uuid IS NULL
@@ -1726,6 +1899,7 @@ type ListOrgLeasesRow struct {
 	VariableSymbol   *string     `json:"variable_symbol"`
 	DepositHeld      bool        `json:"deposit_held"`
 	ContractMediaID  *uuid.UUID  `json:"contract_media_id"`
+	TenantLocale     *string     `json:"tenant_locale"`
 	TenantNames      string      `json:"tenant_names"`
 }
 
@@ -1778,6 +1952,7 @@ func (q *Queries) ListOrgLeases(ctx context.Context, arg ListOrgLeasesParams) ([
 			&i.VariableSymbol,
 			&i.DepositHeld,
 			&i.ContractMediaID,
+			&i.TenantLocale,
 			&i.TenantNames,
 		); err != nil {
 			return nil, err
@@ -2053,8 +2228,182 @@ func (q *Queries) OpenSplitsForSymbol(ctx context.Context, arg OpenSplitsForSymb
 	return items, nil
 }
 
+const orgBankConnectionsByIBAN = `-- name: OrgBankConnectionsByIBAN :many
+SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping FROM bank_connections WHERE org_id = $1 AND iban = $2 AND status = 'linked' ORDER BY (provider = 'file') DESC, created_at
+`
+
+type OrgBankConnectionsByIBANParams struct {
+	OrgID uuid.UUID `json:"org_id"`
+	Iban  string    `json:"iban"`
+}
+
+// System context (terractl): the organization's linked accounts with this IBAN.
+func (q *Queries) OrgBankConnectionsByIBAN(ctx context.Context, arg OrgBankConnectionsByIBANParams) ([]BankConnection, error) {
+	rows, err := q.db.Query(ctx, orgBankConnectionsByIBAN, arg.OrgID, arg.Iban)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BankConnection{}
+	for rows.Next() {
+		var i BankConnection
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Provider,
+			&i.InstitutionID,
+			&i.RequisitionID,
+			&i.AccountID,
+			&i.Iban,
+			&i.Status,
+			&i.LastSyncedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ImportMapping,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgLeasesBySymbol = `-- name: OrgLeasesBySymbol :many
+SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale FROM leases WHERE org_id = $1 AND state <> 'cancelled'
+  AND coalesce(variable_symbol, code::text) = $2::text
+ORDER BY code
+`
+
+type OrgLeasesBySymbolParams struct {
+	OrgID  uuid.UUID `json:"org_id"`
+	Symbol string    `json:"symbol"`
+}
+
+// System context (terractl): leases of an organization that are not cancelled
+// and are paid with this variable symbol (their own symbol or their code).
+func (q *Queries) OrgLeasesBySymbol(ctx context.Context, arg OrgLeasesBySymbolParams) ([]Lease, error) {
+	rows, err := q.db.Query(ctx, orgLeasesBySymbol, arg.OrgID, arg.Symbol)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Lease{}
+	for rows.Next() {
+		var i Lease
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ListingID,
+			&i.ApplicationID,
+			&i.Code,
+			&i.JurisdictionCode,
+			&i.Currency,
+			&i.State,
+			&i.Template,
+			&i.TemplateVersion,
+			&i.PropertyAddress,
+			&i.UnitLabel,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.RentAmount,
+			&i.ServicesAmount,
+			&i.DepositAmount,
+			&i.DueDay,
+			&i.NoticeMonths,
+			&i.PayeeIban,
+			&i.PayeeName,
+			&i.Clauses,
+			&i.Terms,
+			&i.ChangeRequest,
+			&i.NoticeOn,
+			&i.WorkflowID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SignedAt,
+			&i.UnitID,
+			&i.AdminPath,
+			&i.Lat,
+			&i.Lng,
+			&i.Origin,
+			&i.CutoverOn,
+			&i.VariableSymbol,
+			&i.DepositHeld,
+			&i.ContractMediaID,
+			&i.TenantLocale,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgRentSharesOfPeriod = `-- name: OrgRentSharesOfPeriod :many
+SELECT l.id AS lease_id, l.code, coalesce(l.variable_symbol, l.code::text)::text AS symbol, p.position, p.name,
+  (s.amount - s.paid_amount)::bigint AS open_amount, o.due_on
+FROM obligation_splits s
+JOIN payment_obligations o ON o.id = s.obligation_id
+JOIN leases l ON l.id = s.lease_id
+JOIN lease_parties p ON p.id = s.party_id
+WHERE l.org_id = $1 AND l.state IN ('signed', 'active', 'notice_given')
+  AND o.kind = 'rent' AND o.period = $2::text AND o.status = 'open' AND s.paid_amount < s.amount
+ORDER BY l.code, p.position
+`
+
+type OrgRentSharesOfPeriodParams struct {
+	OrgID  uuid.UUID `json:"org_id"`
+	Period string    `json:"period"`
+}
+
+type OrgRentSharesOfPeriodRow struct {
+	LeaseID    uuid.UUID   `json:"lease_id"`
+	Code       int64       `json:"code"`
+	Symbol     string      `json:"symbol"`
+	Position   int32       `json:"position"`
+	Name       string      `json:"name"`
+	OpenAmount int64       `json:"open_amount"`
+	DueOn      pgtype.Date `json:"due_on"`
+}
+
+// System context (terractl bank synth): the open shares of a month's rent of
+// the organization's running leases.
+func (q *Queries) OrgRentSharesOfPeriod(ctx context.Context, arg OrgRentSharesOfPeriodParams) ([]OrgRentSharesOfPeriodRow, error) {
+	rows, err := q.db.Query(ctx, orgRentSharesOfPeriod, arg.OrgID, arg.Period)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrgRentSharesOfPeriodRow{}
+	for rows.Next() {
+		var i OrgRentSharesOfPeriodRow
+		if err := rows.Scan(
+			&i.LeaseID,
+			&i.Code,
+			&i.Symbol,
+			&i.Position,
+			&i.Name,
+			&i.OpenAmount,
+			&i.DueOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const organizationsByName = `-- name: OrganizationsByName :many
-SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at FROM organizations WHERE lower(name) = lower($1::text) AND deleted_at IS NULL ORDER BY created_at
+SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at, tenant_locale FROM organizations WHERE lower(name) = lower($1::text) AND deleted_at IS NULL ORDER BY created_at
 `
 
 // System context (terractl): organizations with this name, case-insensitive.
@@ -2078,6 +2427,7 @@ func (q *Queries) OrganizationsByName(ctx context.Context, name string) ([]Organ
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.TenantLocale,
 		); err != nil {
 			return nil, err
 		}
@@ -2148,6 +2498,39 @@ func (q *Queries) OverdueSplitsForReminder(ctx context.Context, arg OverdueSplit
 	return items, nil
 }
 
+const releaseLeaseTransactions = `-- name: ReleaseLeaseTransactions :execrows
+UPDATE bank_transactions t SET match_status = 'unmatched', split_id = NULL, match_note = 'the suggested lease was cancelled'
+WHERE t.match_status = 'suggested'
+  AND t.split_id IN (SELECT s.id FROM obligation_splits s WHERE s.lease_id = $1)
+`
+
+// Bank transactions suggested for a share of the lease are unmatched again
+// (a new import of the lease can match them on the next sync or by hand).
+func (q *Queries) ReleaseLeaseTransactions(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseLeaseTransactions, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reverseLeaseLedger = `-- name: ReverseLeaseLedger :execrows
+INSERT INTO ledger_entries (lease_id, org_id, posting_id, account, party_id, split_id, amount, memo, booked_on)
+SELECT e.lease_id, e.org_id, md5(e.posting_id::text || ':cancelled')::uuid, e.account, e.party_id, e.split_id, -e.amount,
+  'cancelled: ' || e.memo, e.booked_on
+FROM ledger_entries e WHERE e.lease_id = $1
+`
+
+// The ledger is append-only: every posting of the lease gets a mirror posting
+// on the same day, so the balances are zero at any date.
+func (q *Queries) ReverseLeaseLedger(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, reverseLeaseLedger, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setBankConnectionLinked = `-- name: SetBankConnectionLinked :exec
 UPDATE bank_connections SET status = $2, account_id = $3, iban = $4 WHERE id = $1
 `
@@ -2166,6 +2549,20 @@ func (q *Queries) SetBankConnectionLinked(ctx context.Context, arg SetBankConnec
 		arg.AccountID,
 		arg.Iban,
 	)
+	return err
+}
+
+const setBankImportMapping = `-- name: SetBankImportMapping :exec
+UPDATE bank_connections SET import_mapping = $2 WHERE id = $1
+`
+
+type SetBankImportMappingParams struct {
+	ID            uuid.UUID `json:"id"`
+	ImportMapping []byte    `json:"import_mapping"`
+}
+
+func (q *Queries) SetBankImportMapping(ctx context.Context, arg SetBankImportMappingParams) error {
+	_, err := q.db.Exec(ctx, setBankImportMapping, arg.ID, arg.ImportMapping)
 	return err
 }
 
@@ -2237,6 +2634,21 @@ func (q *Queries) SetLeaseState(ctx context.Context, arg SetLeaseStateParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setLeaseTenantLocale = `-- name: SetLeaseTenantLocale :exec
+UPDATE leases SET tenant_locale = $1 WHERE id = $2
+`
+
+type SetLeaseTenantLocaleParams struct {
+	TenantLocale *string   `json:"tenant_locale"`
+	ID           uuid.UUID `json:"id"`
+}
+
+// The language of the messages to the lease's tenants without an account.
+func (q *Queries) SetLeaseTenantLocale(ctx context.Context, arg SetLeaseTenantLocaleParams) error {
+	_, err := q.db.Exec(ctx, setLeaseTenantLocale, arg.TenantLocale, arg.ID)
+	return err
 }
 
 const setLeaseWorkflow = `-- name: SetLeaseWorkflow :exec

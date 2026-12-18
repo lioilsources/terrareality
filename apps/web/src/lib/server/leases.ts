@@ -113,10 +113,29 @@ export async function inviteLeaseParty(
 ) {
 	const partyId = String(form.get('party_id') ?? '');
 	const email = String(form.get('email') ?? '').trim();
+	// The language the landlord chose for the invitation (it stays with the lease).
+	const chosen = form.get('locale');
+	const locale = chosen === 'cs' || chosen === 'en' ? chosen : undefined;
 	const { error } = await api.POST('/v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite', {
 		params: { path: { orgId, leaseId, partyId } },
-		body: email ? { email } : {}
+		body: { ...(email ? { email } : {}), ...(locale ? { locale } : {}) }
 	});
 	if (error) return fail(400, { error: errorMessage(error), inviteError: partyId });
 	return { invited: partyId };
+}
+
+/** Cancels a wrongly imported lease without payments (it is then imported again). */
+export async function cancelLeaseImport(
+	api: ApiClient,
+	orgId: string,
+	leaseId: string,
+	form: FormData
+) {
+	const reason = String(form.get('reason') ?? '').trim();
+	const { error } = await api.POST('/v1/orgs/{orgId}/leases/{leaseId}/cancel-import', {
+		params: { path: { orgId, leaseId } },
+		body: { reason }
+	});
+	if (error) return fail(400, { error: errorMessage(error), cancelImportError: true });
+	return { importCancelled: true };
 }
