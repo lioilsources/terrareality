@@ -25,7 +25,6 @@ import (
 	"github.com/terrareality/terrareality/services/api/internal/platform/db"
 	"github.com/terrareality/terrareality/services/api/internal/platform/logx"
 	"github.com/terrareality/terrareality/services/api/internal/platform/telemetry"
-	"github.com/terrareality/terrareality/services/api/internal/portfolio"
 	"github.com/terrareality/terrareality/services/api/internal/search"
 	"github.com/terrareality/terrareality/services/api/internal/workflows"
 )
