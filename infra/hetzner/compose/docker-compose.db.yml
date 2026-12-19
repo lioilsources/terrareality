@@ -45,10 +45,13 @@ services:
       - pgbackrest_log:/var/log/pgbackrest
       # Server certificate + include file from scripts/pg-tls-init.sh (empty dir = no TLS).
       - ${PG_TLS_DIR:-/srv/pgtls}:/etc/postgresql/tls:ro
+    # tini reaps the health check probes: a pg_isready killed at its timeout was left as an orphan
+    # and is the likely cause of the postmaster restarts ("server process exited with exit code 2").
+    init: true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U terra -d terra"]
+      timeout: 10s
       interval: 10s
-      timeout: 5s
       retries: 30
     logging:
       driver: json-file
