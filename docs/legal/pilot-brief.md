@@ -1,456 +1,473 @@
-# Pilot legal brief: one property manager with existing leases
+# Právní podklad k pilotu: jeden správce nemovitostí s existujícími nájmy
 
-> **Status: proposal, not approved by counsel (Stav: návrh, neschváleno právníkem).** Every answer, clause
-> and number in this document is a proposal written by the engineering team. Nothing here has been reviewed,
-> approved, decided or confirmed by a lawyer. References to statutes are our reading and are part of what
-> counsel is asked to check.
+> **Stav: návrh, neschváleno právníkem.** Každá odpověď, každé ustanovení a každé číslo v tomto dokumentu je
+> návrh sepsaný vývojovým týmem. Nic z toho neposoudil, neschválil, nerozhodl ani nepotvrdil právník. Odkazy
+> na právní předpisy jsou naším výkladem a patří k tomu, co má právník ověřit.
 
-Prepared on 2026-12-18 as increment R10 of the pilot plan, for the operator's lawyer.
+Připraveno dne 2026-12-18 jako přírůstek R10 plánu pilotu, pro právníka provozovatele.
 
-Language: the framing is in English, like `docs/legal-questions.md`. The agreement template in section 4 is
-in Czech, because it is meant to be signed under Czech law. Question IDs refer to `docs/legal-questions.md`.
-`[doplnit]` marks a value we cannot fill in, `[ověřit]` a statement that must be checked before signing.
+Jazyk: tento podklad je česky; soubor `docs/legal-questions.md` je anglicky. Vzor smlouvy v oddílu 4 je
+česky, protože má být podepsán podle českého práva. Identifikátory otázek odkazují na
+`docs/legal-questions.md`. `[doplnit]` označuje hodnotu, kterou neumíme doplnit, `[ověřit]` tvrzení, které
+je nutné před podpisem ověřit.
 
-Terminology: "správce" means two different things here. The pilot customer is a property manager (správce
-nemovitostí); "controller" is správce osobních údajů (art. 4(7) GDPR). This brief says "manager" for the
-first and "controller" for the second.
+Terminologie: „správce“ zde znamená dvě různé věci. Zákazníkem pilotu je správce nemovitostí; „controller“
+je správce osobních údajů (čl. 4 bod 7 GDPR). Tento podklad píše pro první význam „správce nemovitostí“
+a pro druhý „správce údajů“.
 
-## 1. Summary
+## 1. Shrnutí
 
-### 1.1 The pilot
+### 1.1 Pilot
 
-One property manager brings about 60 residential leases that were signed on paper. The manager, or the
-operator's staff on the manager's instruction, imports them from a CSV file. Tenants hear nothing from the
-platform until the manager invites a tenant by e-mail to the tenant portal. Payment prescriptions are
-generated from a cutover date, payments are matched against the manager's bank account (open banking, or a
-CSV statement the manager uploads), and reminders go only to tenants who accepted the invitation. The
-platform never receives, holds or forwards money: payments go from the tenant to the landlord's account
-(ADR 0002). The lease risk score is switched off for the pilot and AI features are not part of this flow.
+Jeden správce nemovitostí přináší asi 60 nájmů bytů, které byly podepsány na papíře. Správce nemovitostí,
+nebo na jeho pokyn pracovníci provozovatele, je importuje ze souboru CSV. Nájemci se od platformy nic
+nedozvědí, dokud správce nemovitostí nepozve nájemce e-mailem do portálu nájemce. Předpisy plateb se
+generují od data převzetí, platby se párují s bankovním účtem správce nemovitostí (open banking, nebo výpis
+CSV, který správce nemovitostí nahraje) a upomínky jdou jen nájemcům, kteří pozvánku přijali. Platforma
+nikdy nepřijímá, nedrží ani nepřeposílá peníze: platby jdou od nájemce na účet pronajímatele (ADR 0002).
+Hodnocení rizika nájmu je pro pilot vypnuté a funkce umělé inteligence nejsou součástí tohoto procesu.
 
-### 1.2 Proposed roles
+### 1.2 Navržené role
 
-- **Manager / landlord = controller** of the tenants' lease and payment data.
-- **Platform operator = processor** under art. 28 GDPR, with a data processing agreement (section 4) signed
-  before the first import.
-- If the manager runs the leases for the owners of the flats, the owners may be the controllers, the manager
-  their processor and the operator a sub-processor (Q-GDPR-7). The template has an alternative clause.
-- **Operator = controller of its own** only for user accounts (including the account a tenant creates after
-  an invitation), the consent log, security and audit logs, and its own invoicing.
+- **Správce nemovitostí / pronajímatel = správce údajů** o nájmech a platbách nájemců.
+- **Provozovatel platformy = zpracovatel** podle čl. 28 GDPR, se zpracovatelskou smlouvou (oddíl 4)
+  podepsanou před prvním importem.
+- Pokud správce nemovitostí vede nájmy pro vlastníky bytů, mohou být správci údajů vlastníci, správce
+  nemovitostí jejich zpracovatelem a provozovatel dalším zpracovatelem (Q-GDPR-7). Vzor obsahuje
+  alternativní ustanovení.
+- **Provozovatel = samostatný správce údajů** jen pro uživatelské účty (včetně účtu, který si nájemce
+  vytvoří po pozvánce), záznam souhlasů, bezpečnostní a auditní záznamy a vlastní fakturaci.
 
-### 1.3 Questions at a glance
+### 1.3 Přehled otázek
 
-No row is answered by counsel yet. "Blocks" says which step of the pilot waits for the answer.
+Právník zatím neodpověděl na žádný řádek. Sloupec „Blokuje“ říká, který krok pilotu na odpověď čeká.
 
-| ID | Question in short | Proposed answer in short | Blocks |
+| ID | Otázka stručně | Navržená odpověď stručně | Blokuje |
 | --- | --- | --- | --- |
-| Q-LEASE-5 (a) | DPA before the first import, who signs | Yes; signed by the manager's authorised person before any import | first import |
-| Q-LEASE-5 (b) | Who informs tenants (art. 13/14), by when | The landlord, from our template; at the latest with the invitation | first invitation |
-| Q-LEASE-5 (c) | Reminders and the invitation e-mail | Processor acts on instruction; no consent; reminders only after link | first invitation |
-| Q-LEASE-5 (d) | Retention of the scan and the opening balance | Lease term plus 3 years, set by the controller | end of a lease |
-| Q-LEASE-5 (e) | Is the "imported" event evidence | Only of the landlord's declaration; the paper original prevails | nothing |
-| Q-LEASE-5 (f) | Risk score for tenants without an account | No; stays off until Q-RISK-1 is answered | nothing (off) |
-| Q-GDPR-7 | Manager acting for owners: role chain | Manager declares its role; sub-processor variant of the DPA | first import |
-| Q-GDPR-8 | Third parties in bank data | Legitimate interest; incoming only; delete unmatched after 90 days | bank data |
-| Q-GDPR-9 | Content of contract scans | Lease documents only, no identity documents; warning and DPA clause | first scan |
-| Q-GDPR-10 | Deletion or return at the end; wrong imports | Export, then deletion within 30 + 30 days; wrong imports pseudonymised | end of the pilot |
-| Q-GDPR-11 | Hosting and sub-processors of the pilot | List them in annex 3; update the privacy draft and the DPA checklist | first import |
-| Q-GDPR-2 | 30-day erasure grace period | Acceptable with an immediate option; lease records stay with landlord | nothing |
-| Q-GDPR-3 | Terms and privacy texts are drafts | No invitation before the texts are signed off (Q-LEGAL-5) | first invitation |
-| Q-GDPR-4 | Consent at Google/Apple sign-up | Notice next to the button is enough; no checkbox | first invitation |
-| Q-GDPR-5 | Audit log retention | 3 years; lease-related entries as long as the lease records | nothing |
-| Q-GDPR-6 | Data protection officer | Not mandatory for the pilot; privacy contact | nothing |
-
-Q-GDPR-7 to Q-GDPR-11 are new and were added to `docs/legal-questions.md` with this brief. Q-GDPR-1 (identity
-data after erasure) is not touched: the existing-lease flow verifies no identity.
-
-## 2. Facts about the pilot
-
-Sources: `docs/runbooks/seed-praha.md` section 3b, ADR 0002, 0003, 0009, 0010, `infra/nas/README.md`. Items
-marked † are in open pull requests (#71 cancel a wrong import, #72 statement file, #73 invitation language)
-and not on `main` yet. Section 6 lists what we could not verify.
-
-- **Import.** One CSV row per tenant: tenant's name, optional e-mail, address and label of the flat, lease
-  template, start and end, rent, service advances, deposit and whether the landlord already holds it, due
-  day, notice period, the landlord's IBAN and account holder, variable symbol, cutover date, payment share,
-  opening balance (what the tenant owed at the cutover). The whole file is validated first and imported in
-  one transaction. The lease is created as running, with an `imported` event ("signed outside the platform")
-  in the hash-chained event log. That event holds amounts, dates, the variable symbol and the source, no names.
-- **Who imports.** The manager in the web admin, or the operator's staff with `terractl leases import`. In
-  the second case the event log and the audit log (`lease.import`, source `terractl`) name no user.
-- **Tenants are not contacted.** No e-mail or push reaches a tenant of an imported lease until the landlord
-  invites that tenant from the lease page. The invitation e-mail (Czech, or English †) names the landlord and
-  the flat, contains a link and says that nothing more is sent unless the tenant signs in. The tenant is linked
-  to the lease only after signing in with the invited, verified address. Reminders (3 days before the due
-  date, 1 day after, escalation after 7 days) go only to linked tenants.
-- **Scan.** The landlord may attach a scan of the paper contract (PDF, JPEG or PNG, up to 20 MB). A newer scan
-  replaces it as the lease's contract scan; the earlier file stays among the lease documents. The landlord has
-  no delete operation for a scan.
-- **Bank data.** Transactions of the landlord's account: date, amount, currency, variable, specific and
-  constant symbol, counterparty account and name, message. They come through an open banking provider (read
-  only) or from a CSV statement the manager uploads †. A statement therefore contains payers who are not
-  tenants. The audit log keeps the file name, its SHA-256 and counts, not the rows †. Variable symbol,
-  specific symbol and exact amount match automatically; anything else is a suggestion the landlord confirms.
-- **Wrong import.** An imported lease without a recorded payment can be cancelled with a reason and imported
-  again †. It stays stored in state `cancelled`; the reason is in the event log and the audit log.
-- **Append-only records.** Lease events and ledger entries cannot be updated or deleted by the application
-  (ADR 0009). We found no job that deletes lease or bank data after a retention period.
-- **Risk score.** Switched off for the pilot: not computed, stored or displayed `[ověřit]`.
-- **AI.** Listing texts, application summaries and moderation exist in the product but are not part of this
-  flow. AI output is always a suggestion a person approves (ADR 0003). The cloud fallback flag is off (Q-AI-1).
-- **Hosting.** The operator's own server in the Czech Republic, reachable only through a Cloudflare Tunnel
-  (no open inbound ports). Daily database backups, kept 14 days by default; backup encryption `[ověřit]`.
-
-## 3. Questions with proposed answers
-
-Each block ends with the same two lines. "Counsel's answer" is empty until a lawyer fills it in.
-
-### 3.1 Q-LEASE-5 Tenants of imported leases without an account
-
-The question as written in `docs/legal-questions.md`:
-
-> A landlord (or our concierge with `terractl leases import`) imports leases signed on paper: names,
-> optionally e-mails, payment shares and the debt at the cutover of tenants who have no account and never
-> accepted our terms or privacy policy; the landlord may upload a scan of the paper contract (with whatever
-> personal data it contains). Our assumption: the landlord is the controller of this data (lawful basis
-> art. 6(1)(b) performance of the lease and 6(1)(f)/(c) for payment records), the operator is the processor
-> under art. 28.
-
-**Proposed answer to the assumption.** Keep it. The tenant's consent is not the lawful basis and is not
-needed for the import: the landlord already processes this data to perform the lease (art. 6(1)(b)), to keep
-its accounting and tax records (art. 6(1)(c)) and to recover debts (art. 6(1)(f)). Moving the records into a
-tool run by a processor changes the means, not the purpose. A manager who is not a party to the lease is
-covered by Q-GDPR-7.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (a) DPA before the first import
-
-**Question.** Does this require a DPA (landlord agreement with a processing annex, see Q-LEGAL-1) accepted
-before the first import, and who signs it for an organization onboarded by the concierge?
-
-**Proposed answer.** Yes. Art. 28(3) requires a written contract (electronic form counts, art. 28(9)) before
-the processor touches the data.
-
-1. For the pilot the DPA in section 4 is a separate document signed by both parties, not a click-through.
-2. It is signed for the manager by its statutory body or a person with a power of attorney, and for the
-   operator by its statutory body. Accepting the owner invitation in the product is not a signature of the DPA.
-3. The operator's staff import a file only after the DPA is in force and on a written instruction that names
-   the organization, the file and the cutover date (template clause 4.2). The operator keeps the instruction.
-4. Later, for self-service landlords: the DPA becomes an annex to the landlord terms and is accepted in the
-   product before the import function opens, with the version, person and time recorded.
-
-Engineering follow-up, not a legal question: the audit record of an operator import should name the staff
-member and the instruction.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (b) Information duty toward the tenants
-
-**Question.** Who fulfils the information duty of art. 14 toward these tenants (the landlord, with a template
-we provide?) and by when?
-
-**Proposed answer.** The landlord, as controller. The operator has no duty of its own toward a tenant without
-an account, and helps with a template (art. 28(3)(e)).
-
-1. Where the landlord collected the data from the tenant when the lease was signed, art. 13 applies and the
-   news is a new recipient (a processor). Where the manager received the data from the owner, art. 14 applies
-   to the manager.
-2. Deadline we propose for both cases: within one month of the import (art. 14(3)(a)), and in any case no
-   later than the invitation e-mail, which should link to the notice (it does not today).
-3. Tenants who are never invited get the notice through the landlord's usual channel (letter, e-mail, the
-   yearly statement of services).
-4. The DPA obliges the controller to do this (template clause 5.2). We draft the notice template once the
-   roles are settled: controller's identity, purposes, lawful bases, categories of data, the operator as
-   processor, retention, rights, complaint to the Czech data protection authority (ÚOOÚ).
-5. When an invited tenant creates an account, the operator's own privacy policy applies to the account data
-   (Q-GDPR-3).
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (c) Payment reminders and the invitation e-mail
-
-**Question.** May the platform send payment reminders to such tenants at all? Today we send nothing (no
-e-mail, no push) until the landlord invites the tenant and the tenant signs in with the invited, verified
-address. The invitation e-mail itself is sent on the landlord's instruction: is that a processor act or our
-own marketing, and does it need the tenant's prior consent?
-
-**Proposed answer.**
-
-1. **Reminders: yes, but only to linked tenants.** A reminder about rent is a service message of the landlord
-   within the lease, sent by the processor (art. 6(1)(b) or (f) on the landlord's side). Tenants who are not
-   linked get nothing from the platform; the landlord reminds them by its own means.
-2. **Invitation: a processor act, no prior consent.** Each invitation is triggered by the landlord for one
-   tenant, to an address the landlord holds from the lease. We read it as a service message, not a commercial
-   communication (obchodní sdělení, § 2(f) and § 7 of act no. 480/2004 Sb.), because it gives the tenant
-   access to the records of their own lease and promotes nothing.
-3. **Conditions we keep:** one e-mail per landlord action, no automatic repeats, no marketing content, the
-   landlord and the flat are named, the e-mail says that ignoring it has no consequence, and the address is
-   used for nothing else until the tenant signs in.
-4. **Risk for counsel to weigh:** the e-mail asks the tenant to create an account with the operator, which
-   could be read as promoting the operator's service. If counsel sees it that way, the fallback is that the
-   platform only generates the link and the landlord sends it from its own mailbox or on paper.
-5. Counsel is asked to review the text: key `lease_invitation` in
-   `services/api/internal/notify/messages/cs.json` and `en.json`.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (d) Retention of the scan and the opening balance
-
-**Question.** Retention of the scan and of the opening balance after the lease ends (Q-LEASE-3).
-
-**Proposed answer.** The controller sets the period; the DPA carries a default.
-
-1. Default: the lease term plus 3 years after the lease ended and was settled (general limitation period,
-   § 629(1) of the Civil Code), longer only while a dispute is pending.
-2. After that the scan is deleted and names and e-mails in the lease records are deleted or pseudonymised.
-   The opening balance stays in the ledger as an amount without a name.
-3. Accounting documents the landlord must keep longer (§ 31 of act no. 563/1991 Sb.: 5 and 10 years) are the
-   landlord's own archive: the landlord exports them (rent roll, ledger); the platform is not that archive.
-4. Open contradiction for counsel: the privacy policy draft (section 5) says 10 years for "contracts and
-   documents", while Q-LEASE-3 and Q-GDPR-1 propose 3 years after the lease ends.
-5. None of this is automated yet (no retention job, no scan deletion by the landlord).
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (e) The "imported" event as evidence
-
-**Question.** Is the "imported" event in the hash chain ("signed outside the platform", operator or landlord
-as actor) adequate evidence, given the platform never saw the signatures?
-
-**Proposed answer.** It is evidence of one thing only: that on a given day the landlord, or the operator on
-the landlord's instruction, declared a lease with these terms, and that the record was not altered later.
-
-1. It proves neither the signatures nor the content of the paper contract. The paper original stays with the
-   landlord and prevails; the scan is a convenience copy.
-2. The DPA and the landlord terms say that the landlord answers for the accuracy of imported data and that
-   the operator does not check it against the paper contract (template clause 5.1).
-3. The tenant portal should say that the lease was concluded outside the platform and that the figures were
-   entered by the landlord `[ověřit text v portálu]`.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-#### (f) Risk score for tenants without an account
-
-**Question.** May the lease risk score (Q-RISK-1) be computed for tenants who never had an account and were
-not informed?
-
-**Proposed answer.** No. The score stays off for the pilot: not computed, stored or displayed. It is switched
-on only after Q-RISK-1 is answered (profiling, information to tenants, DPIA) and the tenants concerned were
-informed. The DPA says so (template clause 4.4).
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.2 Q-GDPR-7 Property manager acting for owners (new)
-
-**Question.** Q-LEASE-5 and Q-LEGAL-1 assume "landlord = controller, operator = processor". The pilot
-customer is a property manager. If it runs the leases for the owners of the flats, is it a controller, or the
-owners' processor with the operator as sub-processor (art. 28(2) and (4))? Who signs the DPA, and who informs
-the tenants?
-
-**Proposed answer.**
-
-1. The manager states its role in the DPA (template clause 1.3, two variants).
-2. **Variant A, controller:** the manager is the landlord in the leases, or decides by itself why and how the
-   lease data is processed (it chose the tool, the rent arrives on its account). It signs as controller.
-3. **Variant B, processor of the owners:** the manager acts under a mandate or management contract and on the
-   owners' instructions. It confirms that the owners authorised a sub-processor in writing, and the operator
-   signs as sub-processor with the same duties. The information duty stays with the owners; the manager
-   delivers the notice for them.
-4. A portfolio with both kinds of flats is signed as variant B for the owners' flats and variant A for the
-   manager's own.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.3 Q-GDPR-8 Third parties in bank data (new)
-
-**Question.** Matching reads every transaction of the connected account or of an uploaded statement,
-including payers who are not tenants and payments unrelated to rent. What is the lawful basis, what must be
-minimised or deleted, and who informs these people?
-
-**Proposed answer.**
-
-1. **Basis:** the landlord's legitimate interest in identifying incoming payments (art. 6(1)(f)) and its
-   bookkeeping duties (art. 6(1)(c)). The operator is a processor. The account holder supplies the data
-   itself, through its own consent with the open banking provider or its own file.
-2. **Information:** third-party payers are covered by the landlord's general notice; informing each of them
-   would be a disproportionate effort (art. 14(5)(b)).
-3. **Minimisation:** keep incoming transactions only. Unmatched ones stay 90 days for manual matching, then
-   are deleted except for a fingerprint that stops the same row being imported twice. Whether outgoing
-   transactions are stored today is `[ověřit]`.
-4. **Recommendation in the DPA:** connect or upload only the account that receives the rent, and filter the
-   statement to incoming payments where the bank allows it (template clause 5.4).
-5. **Visibility:** counterparty account and name are shown to the landlord's users only, never to other
-   tenants `[ověřit]`.
-6. Nothing is deleted automatically today.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.4 Q-GDPR-9 Content of contract scans (new)
-
-**Question.** A scan of a paper lease often carries birth numbers (rodné číslo), identity card numbers,
-members of the household or a guarantor, and sometimes a copy of an identity document. May the operator store
-whatever the scan contains, and what must the product do?
-
-**Proposed answer.**
-
-1. The scan is optional. The operator stores it as a processor on the controller's instruction; the
-   controller answers for having a basis for every item in it.
-2. The DPA and a warning at upload limit the content: the lease, its amendments and the handover protocol
-   only. No copies of identity documents (act on identity cards, no. 269/2021 Sb. `[§ doplnit]`), no documents
-   with special categories of data; birth numbers may be blacked out (§ 13c of act no. 133/2000 Sb.).
-3. The scan is visible to the landlord's users with rights to the lease and to the linked tenants of that
-   lease, and it is not read by AI or OCR `[ověřit]`.
-4. The landlord must be able to have a scan deleted. Today that is an operator action on request; a delete
-   operation for the landlord is an engineering follow-up.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.5 Q-GDPR-10 Deletion or return at the end, and wrong imports (new)
-
-**Question.** Art. 28(3)(g) requires deletion or return when the service ends. Lease events and ledger
-entries are append-only, a wrong import is cancelled but stays stored, and backups keep data for their
-retention. What must be deleted, by when, and may the operator keep anything?
-
-**Proposed answer.**
-
-1. **End of the pilot or of the contract:** within 30 days the operator hands over an export (leases,
-   payments, ledger, event log, scans). Within a further 30 days it deletes the production data with an
-   operator procedure, because the application itself cannot delete events. Backups expire on their own
-   schedule (14 days `[ověřit]`). The operator confirms the deletion in writing (template clause 13).
-2. **What the operator keeps as its own controller:** the DPA, the instructions it received and the audit
-   trail of its own staff's actions, without tenant data where possible, for 3 years.
-3. **Wrong import:** 30 days after the cancellation the names, e-mails and address of the cancelled lease
-   are pseudonymised; the technical record (ids, time, reason) stays. The reason must not contain personal
-   data; the form says so.
-4. **Hash chain:** for an imported lease the event payloads we checked carry ids, amounts, dates and file
-   hashes, not names (the cancellation reason is free text), so pseudonymising the mutable records is treated
-   as deletion. Whether that is enough is Q-LEASE-3.
-5. None of this is implemented yet.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.6 Q-GDPR-11 Hosting and sub-processors of the pilot (new)
-
-**Question.** The pilot runs on the operator's own server in the Czech Republic behind a Cloudflare Tunnel.
-The privacy policy draft, ADR 0012 and `docs/legal/dpa-checklist.md` describe hosting at Hetzner and do not
-mention Cloudflare. Which sub-processors must be listed, under which transfer mechanism, and which security
-measures should the DPA promise?
-
-**Proposed answer.**
-
-1. Cloudflare is a sub-processor: it terminates TLS and can technically see the traffic. It is listed in
-   annex 3 with its transfer mechanism (adequacy decision for certified US companies or standard contractual
-   clauses `[ověřit]`).
-2. The e-mail delivery provider is a sub-processor (it sees the tenant's address and the text of invitations
-   and reminders) `[doplnit provider]`.
-3. The open banking provider is listed only if the manager connects the account that way; its role
-   (sub-processor or a controller of its own under payment services law) is `[ověřit]`.
-4. The landlord gives a general authorisation for the listed sub-processors, with 30 days' notice of a change
-   and a right to object (template clause 8).
-5. Annex 2 promises only measures that are true on the pilot server. Before the first import the operator
-   confirms backup encryption, a copy of the backups outside the server and a restore test (section 6).
-6. The privacy policy draft and the DPA checklist are updated to the pilot's real recipients before the first
-   import.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.7 Q-GDPR-2 Erasure grace period
-
-**Question.** We schedule erasure 30 days after the request and allow cancellation. Is this compatible with
-"without undue delay" (art. 17)?
-
-**Pilot angle.** An invited tenant who created an account may ask for erasure of the account.
-
-**Proposed answer.** Acceptable if the request is acknowledged at once, the user can ask for immediate
-erasure, and the whole process ends within one month (art. 12(3)); to leave a margin the grace period could
-drop to 14 days. Erasing the account does not erase the lease records, which the landlord controls: the
-tenant is told so and the operator forwards the request to the landlord (template clause 10).
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.8 Q-GDPR-3 Consent texts and versions
-
-**Question.** Terms and privacy policy version `2026-10` are recorded in the consent log; the documents
-themselves are not written yet.
-
-**Pilot angle.** The texts now exist as drafts (`packages/attributes/legal/{cs,en}/`, marked `draft: true`,
-Q-LEGAL-1 and Q-LEGAL-5). An invited tenant accepts them when creating an account.
-
-**Proposed answer.** No invitation is sent to a real tenant before the terms and the privacy policy are
-signed off (Q-LEGAL-5). The import and the matching do not depend on these texts, only on the DPA, so the
-pilot may start without invitations if the sign-off is late.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.9 Q-GDPR-4 Social sign-up consent
-
-**Question.** Users who sign up with Google or Apple accept the terms by continuing (notice on the sign-in
-page), recorded with the current version. Is an explicit checkbox required?
-
-**Pilot angle.** An invited tenant may sign in this way, with the invited address, if social sign-in is
-enabled for the pilot `[ověřit]`.
-
-**Proposed answer.** No checkbox. A clear notice next to the button that continuing means accepting the terms
-is enough to conclude the contract (§ 1751 of the Civil Code). The privacy policy is information under
-art. 13, not something to consent to, so the notice says "I have read", not "I agree". No consent to
-marketing is bundled.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.10 Q-GDPR-5 Audit log retention
-
-**Question.** Audit events keep IP addresses indefinitely. Proposal in the file: 3 years.
-
-**Pilot angle.** The audit log records imports, invitations, statement uploads (file name, SHA-256, counts)
-and the reason of a cancelled import.
-
-**Proposed answer.** 3 years from the event. Entries about a lease are kept as long as the lease records
-(Q-LEASE-5 (d)), because they document the controller's instructions. IP addresses are removed from entries
-after 12 months. Free-text fields (cancellation reason, file name) should not carry personal data.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.11 Q-GDPR-6 Data protection officer
-
-**Question.** Is a DPO mandatory (art. 37: large-scale regular monitoring through the lease risk score and
-payment matching?), or is a privacy contact enough?
-
-**Proposed answer.** Not mandatory for the pilot: about 60 leases of one manager are not large scale, the
-risk score is off and no special categories are processed (art. 37(1)(b) and (c)). The operator names a
-privacy contact `[doplnit]`. To be reassessed before the public launch and before the risk score is switched
-on.
-
-- Status: proposal, not approved by counsel (návrh, neschváleno právníkem).
-- Counsel's answer (yes / no / edit): not answered yet.
-
-### 3.12 Related questions not answered here
-
-| ID | Why it matters for the pilot |
+| Q-LEASE-5 (a) | Zpracovatelská smlouva před prvním importem, kdo podepisuje | Ano; podepíše oprávněná osoba správce nemovitostí před jakýmkoli importem | první import |
+| Q-LEASE-5 (b) | Kdo informuje nájemce (čl. 13/14) a do kdy | Pronajímatel, podle našeho vzoru; nejpozději s pozvánkou | první pozvánku |
+| Q-LEASE-5 (c) | Upomínky a e-mail s pozvánkou | Zpracovatel jedná na pokyn; bez souhlasu; upomínky až po propojení | první pozvánku |
+| Q-LEASE-5 (d) | Doba uložení skenu a počátečního zůstatku | Doba nájmu plus 3 roky, určuje správce údajů | konec nájmu |
+| Q-LEASE-5 (e) | Je událost „imported“ důkazem | Jen prohlášení pronajímatele; přednost má listinný originál | nic |
+| Q-LEASE-5 (f) | Hodnocení rizika u nájemců bez účtu | Ne; zůstává vypnuté, dokud není zodpovězena Q-RISK-1 | nic (vypnuto) |
+| Q-GDPR-7 | Správce nemovitostí jednající za vlastníky: řetězec rolí | Správce nemovitostí prohlásí svou roli; varianta smlouvy pro dalšího zpracovatele | první import |
+| Q-GDPR-8 | Třetí osoby v bankovních údajích | Oprávněný zájem; jen příchozí; nespárované smazat po 90 dnech | bankovní údaje |
+| Q-GDPR-9 | Obsah skenů smluv | Jen nájemní dokumenty, žádné doklady totožnosti; upozornění a ustanovení ve smlouvě | první sken |
+| Q-GDPR-10 | Výmaz nebo vrácení na konci; chybné importy | Export, poté výmaz do 30 + 30 dnů; chybné importy pseudonymizovat | konec pilotu |
+| Q-GDPR-11 | Hosting a další zpracovatelé pilotu | Uvést je v příloze 3; aktualizovat návrh zásad ochrany osobních údajů a kontrolní seznam ke zpracovatelské smlouvě | první import |
+| Q-GDPR-2 | 30denní odkladná lhůta výmazu | Přijatelná s možností okamžitého výmazu; záznamy o nájmu zůstávají u pronajímatele | nic |
+| Q-GDPR-3 | Texty podmínek a zásad jsou návrhy | Žádná pozvánka, dokud texty nejsou schváleny (Q-LEGAL-5) | první pozvánku |
+| Q-GDPR-4 | Souhlas při registraci přes Google/Apple | Upozornění u tlačítka stačí; bez zaškrtávacího pole | první pozvánku |
+| Q-GDPR-5 | Doba uložení auditního záznamu | 3 roky; záznamy k nájmu stejně dlouho jako záznamy o nájmu | nic |
+| Q-GDPR-6 | Pověřenec pro ochranu osobních údajů | Pro pilot není povinný; kontaktní osoba pro ochranu osobních údajů | nic |
+
+Otázky Q-GDPR-7 až Q-GDPR-11 jsou nové a do `docs/legal-questions.md` byly přidány spolu s tímto podkladem.
+Otázky Q-GDPR-1 (údaje o totožnosti po výmazu) se podklad nedotýká: proces existujících nájmů žádnou
+totožnost neověřuje.
+
+## 2. Fakta o pilotu
+
+Zdroje: `docs/runbooks/seed-praha.md` oddíl 3b, ADR 0002, 0003, 0009, 0010, `infra/nas/README.md`. Položky
+označené † jsou v otevřených pull requestech (#71 zrušení chybného importu, #72 soubor s výpisem, #73 jazyk
+pozvánky) a na `main` zatím nejsou. Oddíl 6 uvádí, co jsme nemohli ověřit.
+
+- **Import.** Jeden řádek CSV na nájemce: jméno nájemce, nepovinný e-mail, adresa a označení bytu, šablona
+  nájmu, začátek a konec, nájemné, zálohy na služby, kauce a údaj, zda ji pronajímatel už drží, den
+  splatnosti, výpovědní doba, IBAN pronajímatele a majitel účtu, variabilní symbol, datum převzetí, podíl
+  na platbě, počáteční zůstatek (co nájemce dlužil ke dni převzetí). Nejdřív se zkontroluje celý soubor
+  a importuje se v jedné transakci. Nájem se vytvoří jako běžící, s událostí `imported` („podepsáno mimo
+  platformu“) v protokolu událostí řetězeném otisky. Tato událost obsahuje částky, data, variabilní symbol
+  a zdroj, žádná jména.
+- **Kdo importuje.** Správce nemovitostí ve webové administraci, nebo pracovníci provozovatele příkazem
+  `terractl leases import`. V druhém případě protokol událostí ani auditní záznam (`lease.import`, zdroj
+  `terractl`) neuvádějí žádného uživatele.
+- **Nájemci nejsou kontaktováni.** Nájemci importovaného nájmu nepřijde žádný e-mail ani push oznámení,
+  dokud ho pronajímatel nepozve ze stránky nájmu. E-mail s pozvánkou (česky, nebo anglicky †) uvádí
+  pronajímatele a byt, obsahuje odkaz a říká, že nic dalšího nepřijde, pokud se nájemce nepřihlásí. Nájemce
+  je s nájmem propojen až po přihlášení pozvanou, ověřenou adresou. Upomínky (3 dny před splatností, 1 den
+  po ní, eskalace po 7 dnech) jdou jen propojeným nájemcům.
+- **Sken.** Pronajímatel může přiložit sken listinné smlouvy (PDF, JPEG nebo PNG, do 20 MB). Novější sken
+  jej nahradí jako sken smlouvy daného nájmu; dřívější soubor zůstává mezi dokumenty nájmu. Pronajímatel
+  nemá operaci pro smazání skenu.
+- **Bankovní údaje.** Transakce na účtu pronajímatele: datum, částka, měna, variabilní, specifický
+  a konstantní symbol, číslo a název protiúčtu, zpráva. Přicházejí přes poskytovatele open bankingu (jen
+  čtení) nebo z výpisu CSV, který správce nemovitostí nahraje †. Výpis proto obsahuje plátce, kteří nejsou
+  nájemci. Auditní záznam uchovává název souboru, jeho SHA-256 a počty, nikoli řádky †. Variabilní symbol,
+  specifický symbol a přesná částka se párují automaticky; cokoli jiného je návrh, který potvrzuje
+  pronajímatel.
+- **Chybný import.** Importovaný nájem bez zaznamenané platby lze s uvedením důvodu zrušit a importovat
+  znovu †. Zůstává uložen ve stavu `cancelled`; důvod je v protokolu událostí a v auditním záznamu.
+- **Záznamy, do nichž lze jen přidávat.** Události nájmu a účetní zápisy nemůže aplikace měnit ani mazat
+  (ADR 0009). Nenašli jsme žádnou úlohu, která by po uplynutí doby uložení mazala údaje o nájmech nebo
+  bankovní údaje.
+- **Hodnocení rizika.** Pro pilot vypnuté: nepočítá se, neukládá ani nezobrazuje `[ověřit]`.
+- **Umělá inteligence.** Texty inzerátů, shrnutí žádostí a moderace v produktu existují, ale nejsou součástí
+  tohoto procesu. Výstup umělé inteligence je vždy návrh, který schvaluje člověk (ADR 0003). Přepínač
+  záložního cloudového řešení je vypnutý (Q-AI-1).
+- **Hosting.** Vlastní server provozovatele v České republice, dostupný jen přes Cloudflare Tunnel (žádné
+  otevřené příchozí porty). Denní zálohy databáze, ve výchozím nastavení uchovávané 14 dnů; šifrování záloh
+  `[ověřit]`.
+
+## 3. Otázky s navrženými odpověďmi
+
+Každý blok končí stejnými dvěma řádky. „Odpověď právníka“ je prázdná, dokud ji právník nevyplní.
+
+### 3.1 Q-LEASE-5 Nájemci importovaných nájmů bez účtu
+
+Otázka, jak je zapsána v `docs/legal-questions.md` (zde v českém překladu):
+
+> Pronajímatel (nebo náš concierge příkazem `terractl leases import`) importuje nájmy podepsané na papíře:
+> jména, případně e-maily, podíly na platbě a dluh ke dni převzetí u nájemců, kteří nemají účet a nikdy
+> nepřijali naše podmínky ani zásady ochrany osobních údajů; pronajímatel může nahrát sken listinné smlouvy
+> (se všemi osobními údaji, které obsahuje). Náš předpoklad: správcem těchto údajů je pronajímatel (právní
+> základ čl. 6 odst. 1 písm. b) plnění nájemní smlouvy a čl. 6 odst. 1 písm. f)/c) pro záznamy o platbách),
+> provozovatel je zpracovatelem podle čl. 28.
+
+**Navržená odpověď k předpokladu.** Ponechat. Souhlas nájemce není právním základem a pro import není
+potřeba: pronajímatel tyto údaje už zpracovává, aby plnil nájemní smlouvu (čl. 6 odst. 1 písm. b)), vedl
+účetní a daňovou evidenci (čl. 6 odst. 1 písm. c)) a vymáhal dluhy (čl. 6 odst. 1 písm. f)). Přesun záznamů
+do nástroje provozovaného zpracovatelem mění prostředky, nikoli účel. Správce nemovitostí, který není
+stranou nájemní smlouvy, je předmětem Q-GDPR-7.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (a) Zpracovatelská smlouva před prvním importem
+
+**Otázka.** Vyžaduje to zpracovatelskou smlouvu (smlouva s pronajímatelem s přílohou o zpracování, viz
+Q-LEGAL-1) přijatou před prvním importem, a kdo ji podepisuje za organizaci, kterou zavádí concierge?
+
+**Navržená odpověď.** Ano. Čl. 28 odst. 3 vyžaduje písemnou smlouvu (elektronická forma postačí, čl. 28
+odst. 9) dříve, než se zpracovatel údajů dotkne.
+
+1. Pro pilot je zpracovatelská smlouva v oddílu 4 samostatným dokumentem podepsaným oběma stranami, nikoli
+   odsouhlasením kliknutím.
+2. Za správce nemovitostí ji podepisuje jeho statutární orgán nebo osoba s plnou mocí, za provozovatele
+   jeho statutární orgán. Přijetí pozvánky vlastníka v produktu není podpisem zpracovatelské smlouvy.
+3. Pracovníci provozovatele importují soubor až poté, co je zpracovatelská smlouva účinná, a na písemný
+   pokyn, který uvádí organizaci, soubor a datum převzetí (odst. 4.2 vzoru). Provozovatel pokyn uchovává.
+4. Později, pro samoobslužné pronajímatele: zpracovatelská smlouva se stane přílohou podmínek pro
+   pronajímatele a přijímá se v produktu před zpřístupněním funkce importu, se záznamem verze, osoby a času.
+
+Technický úkol, nikoli právní otázka: auditní záznam o importu provedeném provozovatelem by měl uvádět
+pracovníka a pokyn.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (b) Informační povinnost vůči nájemcům
+
+**Otázka.** Kdo plní informační povinnost podle čl. 14 vůči těmto nájemcům (pronajímatel, podle vzoru,
+který poskytneme?) a do kdy?
+
+**Navržená odpověď.** Pronajímatel jako správce údajů. Provozovatel nemá vůči nájemci bez účtu vlastní
+povinnost a pomáhá vzorem (čl. 28 odst. 3 písm. e)).
+
+1. Pokud pronajímatel získal údaje od nájemce při podpisu nájemní smlouvy, použije se čl. 13 a novinkou je
+   nový příjemce (zpracovatel). Pokud správce nemovitostí získal údaje od vlastníka, použije se na správce
+   nemovitostí čl. 14.
+2. Lhůta, kterou navrhujeme pro oba případy: do jednoho měsíce od importu (čl. 14 odst. 3 písm. a)),
+   v každém případě nejpozději s e-mailem s pozvánkou, který by měl na informaci odkazovat (dnes
+   neodkazuje).
+3. Nájemci, kteří nikdy pozváni nebudou, dostanou informaci obvyklou cestou pronajímatele (dopis, e-mail,
+   roční vyúčtování služeb).
+4. Zpracovatelská smlouva k tomu správce údajů zavazuje (odst. 5.2 vzoru). Vzor informace připravíme, až
+   budou vyjasněny role: totožnost správce údajů, účely, právní základy, kategorie údajů, provozovatel jako
+   zpracovatel, doba uložení, práva, stížnost u Úřadu pro ochranu osobních údajů (ÚOOÚ).
+5. Když si pozvaný nájemce vytvoří účet, vztahují se na údaje o účtu vlastní zásady ochrany osobních údajů
+   provozovatele (Q-GDPR-3).
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (c) Upomínky plateb a e-mail s pozvánkou
+
+**Otázka.** Smí platforma takovým nájemcům vůbec posílat upomínky plateb? Dnes neposíláme nic (žádný
+e-mail, žádné push oznámení), dokud pronajímatel nájemce nepozve a nájemce se nepřihlásí pozvanou, ověřenou
+adresou. Samotný e-mail s pozvánkou se odesílá na pokyn pronajímatele: je to úkon zpracovatele, nebo náš
+vlastní marketing, a vyžaduje předchozí souhlas nájemce?
+
+**Navržená odpověď.**
+
+1. **Upomínky: ano, ale jen propojeným nájemcům.** Upomínka na nájemné je servisní zpráva pronajímatele
+   v rámci nájmu, odeslaná zpracovatelem (čl. 6 odst. 1 písm. b) nebo f) na straně pronajímatele). Nájemci,
+   kteří nejsou propojeni, od platformy nedostanou nic; pronajímatel je upomíná vlastními prostředky.
+2. **Pozvánka: úkon zpracovatele, bez předchozího souhlasu.** Každou pozvánku spouští pronajímatel pro
+   jednoho nájemce, na adresu, kterou má pronajímatel z nájemní smlouvy. Chápeme ji jako servisní zprávu,
+   nikoli obchodní sdělení (§ 2 písm. f) a § 7 zákona č. 480/2004 Sb.), protože dává nájemci přístup
+   k záznamům o jeho vlastním nájmu a nic nepropaguje.
+3. **Podmínky, které dodržujeme:** jeden e-mail na jeden úkon pronajímatele, žádné automatické opakování,
+   žádný marketingový obsah, pronajímatel a byt jsou jmenováni, e-mail říká, že jeho ignorování nemá žádné
+   následky, a adresa se nepoužije k ničemu jinému, dokud se nájemce nepřihlásí.
+4. **Riziko, které má právník zvážit:** e-mail vyzývá nájemce, aby si vytvořil účet u provozovatele, což by
+   bylo možné chápat jako propagaci služby provozovatele. Pokud to právník uvidí takto, záložní řešení je,
+   že platforma jen vygeneruje odkaz a pronajímatel jej odešle z vlastní schránky nebo v listinné podobě.
+5. Právníka žádáme o revizi textu: klíč `lease_invitation` v
+   `services/api/internal/notify/messages/cs.json` a `en.json`.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (d) Doba uložení skenu a počátečního zůstatku
+
+**Otázka.** Doba uložení skenu a počátečního zůstatku po skončení nájmu (Q-LEASE-3).
+
+**Navržená odpověď.** Dobu určuje správce údajů; zpracovatelská smlouva obsahuje výchozí hodnotu.
+
+1. Výchozí hodnota: doba nájmu plus 3 roky po skončení a vypořádání nájmu (obecná promlčecí lhůta, § 629
+   odst. 1 občanského zákoníku), déle jen po dobu, kdy probíhá spor.
+2. Poté se sken smaže a jména a e-maily v záznamech o nájmu se smažou nebo pseudonymizují. Počáteční
+   zůstatek zůstává v účetních zápisech jako částka bez jména.
+3. Účetní doklady, které musí pronajímatel uchovávat déle (§ 31 zákona č. 563/1991 Sb.: 5 a 10 let), jsou
+   vlastním archivem pronajímatele: pronajímatel si je exportuje (přehled nájemného, účetní zápisy);
+   platforma tímto archivem není.
+4. Otevřený rozpor pro právníka: návrh zásad ochrany osobních údajů (oddíl 5) uvádí 10 let pro „smlouvy
+   a dokumenty“, zatímco Q-LEASE-3 a Q-GDPR-1 navrhují 3 roky po skončení nájmu.
+5. Nic z toho zatím není automatizováno (žádná úloha pro dobu uložení, žádné mazání skenu pronajímatelem).
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (e) Událost „imported“ jako důkaz
+
+**Otázka.** Je událost „imported“ v řetězci otisků („podepsáno mimo platformu“, s provozovatelem nebo
+pronajímatelem jako původcem) dostatečným důkazem, když platforma podpisy nikdy neviděla?
+
+**Navržená odpověď.** Je důkazem jen jedné věci: že v daný den pronajímatel, nebo provozovatel na pokyn
+pronajímatele, prohlásil nájem s těmito podmínkami a že záznam nebyl později změněn.
+
+1. Nedokazuje ani podpisy, ani obsah listinné smlouvy. Listinný originál zůstává u pronajímatele a má
+   přednost; sken je kopie pro pohodlí.
+2. Zpracovatelská smlouva a podmínky pro pronajímatele říkají, že za přesnost importovaných údajů odpovídá
+   pronajímatel a že je provozovatel proti listinné smlouvě neověřuje (odst. 5.1 vzoru).
+3. Portál nájemce by měl uvádět, že nájem byl uzavřen mimo platformu a že údaje zadal pronajímatel
+   `[ověřit text v portálu]`.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+#### (f) Hodnocení rizika u nájemců bez účtu
+
+**Otázka.** Smí se hodnocení rizika nájmu (Q-RISK-1) počítat u nájemců, kteří nikdy neměli účet a nebyli
+informováni?
+
+**Navržená odpověď.** Ne. Hodnocení zůstává pro pilot vypnuté: nepočítá se, neukládá ani nezobrazuje. Zapne
+se až poté, co bude zodpovězena Q-RISK-1 (profilování, informování nájemců, posouzení vlivu na ochranu
+osobních údajů) a dotčení nájemci budou informováni. Zpracovatelská smlouva to stanoví (odst. 4.4 vzoru).
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.2 Q-GDPR-7 Správce nemovitostí jednající za vlastníky (nová)
+
+**Otázka.** Q-LEASE-5 a Q-LEGAL-1 předpokládají „pronajímatel = správce údajů, provozovatel = zpracovatel“.
+Zákazníkem pilotu je správce nemovitostí. Pokud vede nájmy pro vlastníky bytů, je správcem údajů, nebo
+zpracovatelem vlastníků s provozovatelem jako dalším zpracovatelem (čl. 28 odst. 2 a 4)? Kdo podepisuje
+zpracovatelskou smlouvu a kdo informuje nájemce?
+
+**Navržená odpověď.**
+
+1. Správce nemovitostí uvede svou roli ve zpracovatelské smlouvě (odst. 1.3 vzoru, dvě varianty).
+2. **Varianta A, správce údajů:** správce nemovitostí je v nájemních smlouvách pronajímatelem, nebo sám
+   rozhoduje, proč a jak se údaje o nájmech zpracovávají (vybral nástroj, nájemné přichází na jeho účet).
+   Podepisuje jako správce údajů.
+3. **Varianta B, zpracovatel vlastníků:** správce nemovitostí jedná na základě příkazní smlouvy nebo smlouvy
+   o správě a podle pokynů vlastníků. Potvrdí, že vlastníci písemně povolili dalšího zpracovatele,
+   a provozovatel podepisuje jako další zpracovatel se stejnými povinnostmi. Informační povinnost zůstává
+   na vlastnících; správce nemovitostí informaci doručuje za ně.
+4. Portfolio s oběma druhy bytů se podepisuje jako varianta B pro byty vlastníků a jako varianta A pro
+   vlastní byty správce nemovitostí.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.3 Q-GDPR-8 Třetí osoby v bankovních údajích (nová)
+
+**Otázka.** Párování čte každou transakci připojeného účtu nebo nahraného výpisu, včetně plátců, kteří
+nejsou nájemci, a plateb, které s nájemným nesouvisejí. Jaký je právní základ, co je nutné minimalizovat
+nebo smazat a kdo tyto osoby informuje?
+
+**Navržená odpověď.**
+
+1. **Právní základ:** oprávněný zájem pronajímatele na identifikaci příchozích plateb (čl. 6 odst. 1
+   písm. f)) a jeho povinnosti při vedení účetnictví (čl. 6 odst. 1 písm. c)). Provozovatel je
+   zpracovatelem. Údaje dodává sám majitel účtu, prostřednictvím vlastního souhlasu u poskytovatele open
+   bankingu nebo vlastním souborem.
+2. **Informování:** na plátce z řad třetích osob se vztahuje obecná informace pronajímatele; informovat
+   každého z nich by vyžadovalo nepřiměřené úsilí (čl. 14 odst. 5 písm. b)).
+3. **Minimalizace:** uchovávat jen příchozí transakce. Nespárované zůstávají 90 dnů pro ruční párování,
+   poté se smažou s výjimkou otisku, který brání tomu, aby byl stejný řádek importován dvakrát. Zda se dnes
+   ukládají odchozí transakce, je `[ověřit]`.
+4. **Doporučení ve zpracovatelské smlouvě:** připojit nebo nahrát jen účet, na který přichází nájemné,
+   a omezit výpis na příchozí platby tam, kde to banka umožňuje (odst. 5.4 vzoru).
+5. **Viditelnost:** číslo a název protiúčtu se zobrazují jen uživatelům pronajímatele, nikdy jiným nájemcům
+   `[ověřit]`.
+6. Dnes se nic nemaže automaticky.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.4 Q-GDPR-9 Obsah skenů smluv (nová)
+
+**Otázka.** Sken listinné nájemní smlouvy často obsahuje rodná čísla, čísla občanských průkazů, členy
+domácnosti nebo ručitele a někdy i kopii dokladu totožnosti. Smí provozovatel uložit cokoli, co sken
+obsahuje, a co musí produkt dělat?
+
+**Navržená odpověď.**
+
+1. Sken je nepovinný. Provozovatel jej ukládá jako zpracovatel na pokyn správce údajů; správce údajů
+   odpovídá za to, že má právní základ pro každý údaj, který sken obsahuje.
+2. Zpracovatelská smlouva a upozornění při nahrávání omezují obsah: jen nájemní smlouva, její dodatky
+   a předávací protokol. Žádné kopie dokladů totožnosti (zákon č. 269/2021 Sb., o občanských průkazech,
+   `[§ doplnit]`), žádné dokumenty se zvláštními kategoriemi údajů; rodná čísla lze začernit (§ 13c zákona
+   č. 133/2000 Sb.).
+3. Sken vidí uživatelé pronajímatele s právy k danému nájmu a propojení nájemci tohoto nájmu a nečte jej
+   umělá inteligence ani OCR `[ověřit]`.
+4. Pronajímatel musí mít možnost nechat sken smazat. Dnes je to úkon provozovatele na žádost; operace
+   smazání pro pronajímatele je technický úkol.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.5 Q-GDPR-10 Výmaz nebo vrácení na konci a chybné importy (nová)
+
+**Otázka.** Čl. 28 odst. 3 písm. g) vyžaduje výmaz nebo vrácení po ukončení služby. Do událostí nájmu
+a účetních zápisů lze jen přidávat, chybný import se zruší, ale zůstává uložen, a zálohy uchovávají údaje
+po svou dobu uložení. Co je nutné smazat, do kdy, a smí si provozovatel něco ponechat?
+
+**Navržená odpověď.**
+
+1. **Konec pilotu nebo smlouvy:** do 30 dnů provozovatel předá export (nájmy, platby, účetní zápisy,
+   protokol událostí, skeny). Do dalších 30 dnů smaže produkční údaje postupem provozovatele, protože
+   aplikace sama události mazat nemůže. Zálohy vyprší podle vlastního harmonogramu (14 dnů `[ověřit]`).
+   Provozovatel výmaz písemně potvrdí (článek 13 vzoru).
+2. **Co si provozovatel ponechá jako samostatný správce údajů:** zpracovatelskou smlouvu, pokyny, které
+   obdržel, a auditní stopu úkonů vlastních pracovníků, pokud možno bez údajů nájemců, po dobu 3 let.
+3. **Chybný import:** 30 dnů po zrušení se jména, e-maily a adresa zrušeného nájmu pseudonymizují;
+   technický záznam (identifikátory, čas, důvod) zůstává. Důvod nesmí obsahovat osobní údaje; formulář to
+   uvádí.
+4. **Řetězec otisků:** u importovaného nájmu obsahují data událostí, která jsme kontrolovali,
+   identifikátory, částky, data a otisky souborů, nikoli jména (důvod zrušení je volný text), takže
+   pseudonymizace měnitelných záznamů se považuje za výmaz. Zda to stačí, je otázka Q-LEASE-3.
+5. Nic z toho zatím není implementováno.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.6 Q-GDPR-11 Hosting a další zpracovatelé pilotu (nová)
+
+**Otázka.** Pilot běží na vlastním serveru provozovatele v České republice za Cloudflare Tunnel. Návrh
+zásad ochrany osobních údajů, ADR 0012 a `docs/legal/dpa-checklist.md` popisují hosting u Hetzneru
+a Cloudflare nezmiňují. Které další zpracovatele je nutné uvést, s jakým nástrojem předání a která
+bezpečnostní opatření má zpracovatelská smlouva slibovat?
+
+**Navržená odpověď.**
+
+1. Cloudflare je dalším zpracovatelem: zakončuje TLS a technicky může vidět provoz. Je uveden v příloze 3
+   se svým nástrojem předání (rozhodnutí o odpovídající ochraně pro certifikované společnosti z USA nebo
+   standardní smluvní doložky `[ověřit]`).
+2. Poskytovatel doručování e-mailů je dalším zpracovatelem (vidí adresu nájemce a text pozvánek a upomínek)
+   `[doplnit provider]`.
+3. Poskytovatel open bankingu je uveden jen tehdy, pokud správce nemovitostí připojí účet tímto způsobem;
+   jeho role (další zpracovatel, nebo samostatný správce údajů podle předpisů o platebních službách) je
+   `[ověřit]`.
+4. Pronajímatel uděluje obecné povolení pro uvedené další zpracovatele, s oznámením změny 30 dnů předem
+   a s právem vznést námitku (článek 8 vzoru).
+5. Příloha 2 slibuje jen opatření, která na pilotním serveru skutečně platí. Před prvním importem
+   provozovatel potvrdí šifrování záloh, kopii záloh mimo server a zkoušku obnovy (oddíl 6).
+6. Návrh zásad ochrany osobních údajů a kontrolní seznam ke zpracovatelské smlouvě se před prvním importem
+   aktualizují podle skutečných příjemců v pilotu.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.7 Q-GDPR-2 Odkladná lhůta výmazu
+
+**Otázka.** Výmaz plánujeme 30 dnů po žádosti a umožňujeme jej zrušit. Je to slučitelné s požadavkem „bez
+zbytečného odkladu“ (čl. 17)?
+
+**Pohled pilotu.** Pozvaný nájemce, který si vytvořil účet, může požádat o výmaz účtu.
+
+**Navržená odpověď.** Přijatelné, pokud je žádost ihned potvrzena, uživatel může požádat o okamžitý výmaz
+a celý proces skončí do jednoho měsíce (čl. 12 odst. 3); aby zůstala rezerva, mohla by se odkladná lhůta
+zkrátit na 14 dnů. Výmazem účtu se nevymažou záznamy o nájmu, jejichž správcem je pronajímatel: nájemce je
+o tom informován a provozovatel žádost předá pronajímateli (článek 10 vzoru).
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.8 Q-GDPR-3 Texty souhlasů a jejich verze
+
+**Otázka.** V záznamu souhlasů je zaznamenána verze `2026-10` podmínek a zásad ochrany osobních údajů;
+samotné dokumenty zatím nejsou napsány.
+
+**Pohled pilotu.** Texty nyní existují jako návrhy (`packages/attributes/legal/{cs,en}/`, označené
+`draft: true`, Q-LEGAL-1 a Q-LEGAL-5). Pozvaný nájemce je přijímá při vytvoření účtu.
+
+**Navržená odpověď.** Skutečnému nájemci se neodešle žádná pozvánka, dokud nejsou podmínky a zásady ochrany
+osobních údajů schváleny (Q-LEGAL-5). Import a párování na těchto textech nezávisí, jen na zpracovatelské
+smlouvě, takže pilot může začít bez pozvánek, pokud se schválení opozdí.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.9 Q-GDPR-4 Souhlas při registraci přes sociální účet
+
+**Otázka.** Uživatelé, kteří se registrují přes Google nebo Apple, přijímají podmínky tím, že pokračují
+(upozornění na přihlašovací stránce), což se zaznamená s aktuální verzí. Je nutné výslovné zaškrtávací
+pole?
+
+**Pohled pilotu.** Pozvaný nájemce se takto může přihlásit, pozvanou adresou, pokud je přihlášení přes
+sociální účet pro pilot zapnuté `[ověřit]`.
+
+**Navržená odpověď.** Bez zaškrtávacího pole. Jasné upozornění u tlačítka, že pokračování znamená přijetí
+podmínek, k uzavření smlouvy stačí (§ 1751 občanského zákoníku). Zásady ochrany osobních údajů jsou
+informací podle čl. 13, nikoli něčím, s čím se souhlasí, takže upozornění říká „seznámil(a) jsem se“,
+nikoli „souhlasím“. Souhlas s marketingem se k tomu nepřipojuje.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.10 Q-GDPR-5 Doba uložení auditního záznamu
+
+**Otázka.** Auditní události uchovávají IP adresy bez časového omezení. Návrh v souboru: 3 roky.
+
+**Pohled pilotu.** Auditní záznam eviduje importy, pozvánky, nahrání výpisů (název souboru, SHA-256, počty)
+a důvod zrušeného importu.
+
+**Navržená odpověď.** 3 roky od události. Záznamy k nájmu se uchovávají stejně dlouho jako záznamy o nájmu
+(Q-LEASE-5 (d)), protože dokládají pokyny správce údajů. IP adresy se ze záznamů odstraní po 12 měsících.
+Pole s volným textem (důvod zrušení, název souboru) by neměla obsahovat osobní údaje.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.11 Q-GDPR-6 Pověřenec pro ochranu osobních údajů
+
+**Otázka.** Je pověřenec pro ochranu osobních údajů povinný (čl. 37: rozsáhlé pravidelné monitorování
+prostřednictvím hodnocení rizika nájmu a párování plateb?), nebo stačí kontaktní osoba pro ochranu osobních
+údajů?
+
+**Navržená odpověď.** Pro pilot není povinný: asi 60 nájmů jednoho správce nemovitostí není rozsáhlé
+zpracování, hodnocení rizika je vypnuté a nezpracovávají se žádné zvláštní kategorie údajů (čl. 37 odst. 1
+písm. b) a c)). Provozovatel určí kontaktní osobu pro ochranu osobních údajů `[doplnit]`. Znovu posoudit
+před veřejným spuštěním a před zapnutím hodnocení rizika.
+
+- Stav: návrh, neschváleno právníkem.
+- Odpověď právníka (ano / ne / upravit): zatím nezodpovězeno.
+
+### 3.12 Související otázky, na které zde neodpovídáme
+
+| ID | Proč je pro pilot důležitá |
 | --- | --- |
-| Q-LEGAL-1 | Review of the terms and privacy drafts; landlord agreement with a DPA annex |
-| Q-LEGAL-5 | Sign-off of the legal texts before the pilot with real users; blocks invitations (section 3.8) |
-| Q-LEASE-3 | Append-only event log and ledger against erasure; decides 3.1 (d) and 3.5 |
-| Q-RISK-1 | Profiling and DPIA for the risk score; off in the pilot. We assume no DPIA is needed while off |
-| Q-IMP-1 | Staff impersonation without notifying the user; the operator's staff may enter the manager's account for support |
-| Q-AI-1 | Cloud LLM fallback; the flag stays off |
+| Q-LEGAL-1 | Revize návrhů podmínek a zásad ochrany osobních údajů; smlouva s pronajímatelem s přílohou o zpracování osobních údajů |
+| Q-LEGAL-5 | Schválení právních textů před pilotem se skutečnými uživateli; blokuje pozvánky (oddíl 3.8) |
+| Q-LEASE-3 | Protokol událostí a účetní zápisy, do nichž lze jen přidávat, oproti výmazu; rozhoduje o 3.1 (d) a 3.5 |
+| Q-RISK-1 | Profilování a posouzení vlivu na ochranu osobních údajů u hodnocení rizika; v pilotu vypnuté. Předpokládáme, že dokud je vypnuté, posouzení vlivu není potřeba |
+| Q-IMP-1 | Vstup pracovníka do účtu uživatele bez jeho vyrozumění; pracovníci provozovatele mohou kvůli podpoře vstoupit do účtu správce nemovitostí |
+| Q-AI-1 | Záložní cloudový jazykový model (LLM); přepínač zůstává vypnutý |
 
-## 4. Template: Smlouva o zpracování osobních údajů
+## 4. Vzor: Smlouva o zpracování osobních údajů
 
 > **PRACOVNÍ NÁVRH k právní revizi. Stav: návrh, neschváleno právníkem.** Text není platný, dokud jej
 > neschválí právník provozovatele. Hodnoty v hranatých závorkách je nutné doplnit nebo ověřit. Lhůty a částky
@@ -763,40 +780,43 @@ podpisem.
 
 Hosting: Zpracovatel provozuje pilotní server sám, bez dalšího zpracovatele [ověřit].
 
-## 5. What we need from counsel (Co potřebujeme od právníka)
+## 5. Co potřebujeme od právníka
 
-1. For every block in section 3: yes, no, or an edited answer. The table in 1.3 can serve as the answer sheet.
-2. The role of the pilot manager: variant A or B in clause 1.3 of the template (Q-GDPR-7).
-3. Review or rewrite of the template in section 4, including the bracketed deadlines, the liability clause
-   (article 16) and the three annexes.
-4. The notice for tenants under art. 13/14 that the manager hands over: counsel drafts it, or reviews our
-   draft once the roles are settled.
-5. Review of the invitation e-mail text in Czech and English (section 3.1 (c)).
-6. A decision whether the pilot may start with import and matching only, before the terms and the privacy
-   policy are signed off (section 3.8).
-7. Retention periods: lease records, scans, unmatched bank transactions, audit log, cancelled imports.
-8. The sub-processor list and the transfer mechanism for Cloudflare and the e-mail provider (Q-GDPR-11).
-9. Whether a DPIA is needed for the pilot while the risk score is off (Q-RISK-1); we assume it is not.
+1. Ke každému bloku v oddílu 3: ano, ne, nebo upravenou odpověď. Tabulka v 1.3 může sloužit jako odpovědní
+   arch.
+2. Roli správce nemovitostí v pilotu: varianta A nebo B v odst. 1.3 vzoru (Q-GDPR-7).
+3. Revizi nebo přepsání vzoru v oddílu 4, včetně lhůt v hranatých závorkách, ustanovení o odpovědnosti
+   (článek 16) a tří příloh.
+4. Informaci pro nájemce podle čl. 13/14, kterou předává správce nemovitostí: právník ji sepíše, nebo
+   zreviduje náš návrh, až budou vyjasněny role.
+5. Revizi textu e-mailu s pozvánkou v češtině a angličtině (oddíl 3.1 (c)).
+6. Rozhodnutí, zda pilot může začít jen s importem a párováním, dříve než budou schváleny podmínky a zásady
+   ochrany osobních údajů (oddíl 3.8).
+7. Doby uložení: záznamy o nájmu, skeny, nespárované bankovní transakce, auditní záznam, zrušené importy.
+8. Seznam dalších zpracovatelů a nástroj předání pro Cloudflare a poskytovatele e-mailu (Q-GDPR-11).
+9. Zda je pro pilot potřeba posouzení vlivu na ochranu osobních údajů, dokud je hodnocení rizika vypnuté
+   (Q-RISK-1); předpokládáme, že ne.
 
-Answers are recorded in `docs/legal-questions.md` under the question, with the date and the reviewer. Until
-then every item above stays a proposal.
+Odpovědi se zapisují do `docs/legal-questions.md` pod příslušnou otázku, s datem a jménem toho, kdo je
+posoudil. Do té doby zůstává každá výše uvedená položka návrhem.
 
-## 6. What the operator must confirm before signing
+## 6. Co musí provozovatel potvrdit před podpisem
 
-These statements could not be verified in the repository and are marked `[ověřit]` or `[doplnit]` above.
+Tato tvrzení se v repozitáři nepodařilo ověřit a výše jsou označena `[ověřit]` nebo `[doplnit]`.
 
-1. Identification of the operator (company, ID, seat, representative) and of the manager.
-2. The risk score is switched off for the pilot. On `main` the score job exists (ADR 0010) and we found no
-   switch.
-3. Backups on the pilot server are encrypted, a copy exists outside the server, and a restore was tested.
-   The repository documents backup encryption for the hosted layout only (ADR 0012).
-4. Disk encryption, antivirus scanning of uploads and log retention on the pilot server.
-5. The uploaded statement file is not kept after parsing, and whether outgoing transactions are stored.
-6. Statement upload, cancelling a wrong import and the English invitation are merged and deployed (#71–#73).
-7. The e-mail delivery provider, its location and its DPA.
-8. Whether the manager connects the bank through open banking (and through which provider, OQ-21) or only
-   uploads statements.
-9. Whether push notifications, error tracking and Google/Apple sign-in are enabled for the pilot.
-10. What the tenant portal shows about an imported lease: the wording "concluded outside the platform", the
-    scan, bank counterparty data.
-11. Two-factor sign-in is enforced for the operator's staff on the pilot server.
+1. Identifikace provozovatele (obchodní firma, IČO, sídlo, zástupce) a správce nemovitostí.
+2. Hodnocení rizika je pro pilot vypnuté. Na `main` úloha hodnocení existuje (ADR 0010) a žádný vypínač
+   jsme nenašli.
+3. Zálohy na pilotním serveru jsou šifrované, existuje kopie mimo server a obnova byla vyzkoušena.
+   Repozitář dokumentuje šifrování záloh jen pro hostované uspořádání (ADR 0012).
+4. Šifrování disku, antivirová kontrola nahraných souborů a doba uložení provozních záznamů na pilotním
+   serveru.
+5. Nahraný soubor s výpisem se po zpracování neuchovává, a zda se ukládají odchozí transakce.
+6. Nahrání výpisu, zrušení chybného importu a anglická pozvánka jsou sloučeny a nasazeny (#71–#73).
+7. Poskytovatel doručování e-mailů, jeho umístění a jeho zpracovatelská smlouva.
+8. Zda správce nemovitostí připojuje banku přes open banking (a přes kterého poskytovatele, OQ-21), nebo
+   jen nahrává výpisy.
+9. Zda jsou pro pilot zapnuta push oznámení, sledování chyb a přihlášení přes Google/Apple.
+10. Co portál nájemce zobrazuje o importovaném nájmu: formulace „uzavřeno mimo platformu“, sken, údaje
+    o bankovním protiúčtu.
+11. Dvoufaktorové přihlášení je pro pracovníky provozovatele na pilotním serveru vynucené.
