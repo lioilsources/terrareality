@@ -69,6 +69,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      # The generator jar comes from Maven Central, which rate-limits the runners (HTTP 429).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/@openapitools/openapi-generator-cli/versions
+          key: openapi-generator-${{ hashFiles('openapitools.json', 'package-lock.json') }}
+          restore-keys: openapi-generator-
       - name: Generated clients are up to date
         run: |
           npm run gen
