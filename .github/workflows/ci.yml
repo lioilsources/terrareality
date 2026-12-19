@@ -145,11 +145,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
+          # The same line as the release workflows: a new stable must not turn CI red on its own.
+          flutter-version: "3.50.x"
           channel: stable
           cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
-      - run: flutter analyze
+      # Deprecation notes (flutter/material.dart after 3.47) are infos; warnings and errors still fail.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   vision:
