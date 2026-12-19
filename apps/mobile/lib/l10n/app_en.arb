@@ -218,5 +218,9 @@
   "resetDone": "Your password has been changed. Sign in with the new password.",
   "passwordTooShort": "The password must have at least 12 characters.",
   "passwordTooWeak": "This password is too easy to guess. Choose another one.",
-  "passwordBreached": "This password appeared in a data breach. Choose another one."
+  "passwordBreached": "This password appeared in a data breach. Choose another one.",
+  "rateApp": "Rate the app",
+  "@rateApp": {
+    "description": "Settings row that opens the app page in the App Store or Google Play to rate it"
+  }
 }

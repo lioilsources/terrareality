@@ -18,8 +18,14 @@ dependencies:
   http: ^1.6.0
   intl: any
   maplibre_gl: ^0.27.1
+  # Shared review prompt rules (one limit for every ol1n app).
+  ol1n_liveops:
+    git:
+      url: https://github.com/lioilsources/ol1n_liveops.git
+      ref: v0.1.0
   qr_flutter: ^4.1.0
   sentry_flutter: ^10.1.0
+  shared_preferences: ^2.5.6
   terra_api:
     path: ../../packages/contracts/dart
   url_launcher: ^6.3.3

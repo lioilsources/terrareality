@@ -8,6 +8,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../common/api_error.dart';
 import '../common/money.dart';
 import '../messaging/conversations_screen.dart' show titleOf;
+import '../review/review_moments.dart';
 import 'demo_badge.dart';
 import 'listing_map.dart';
 import 'search_repository.dart';
@@ -56,6 +57,8 @@ class _ListingBody extends ConsumerWidget {
     try {
       await action();
     } catch (e) {
+      // Being asked to sign in is a step, not a failure.
+      if (errorKind(e) != ErrorKind.signIn) reviewNegative('contact');
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage(t, e))));
       if (errorKind(e) == ErrorKind.signIn) openLogin(context);

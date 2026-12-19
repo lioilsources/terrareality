@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ol1n_liveops/ol1n_liveops.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../api/api_provider.dart';
 import '../auth/session.dart';
 import '../common/api_error.dart';
+import '../review/review_moments.dart';
 
 /// The fifth tab: who is signed in, the landlord's portfolio, "About" (the
 /// platform status) and sign-out.
@@ -91,6 +93,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/stav'),
           ),
+          // Opens the store page, never the native review dialog.
+          if (canOpenStorePage)
+            ListTile(
+              key: const Key('profile-rate'),
+              leading: const Icon(Icons.star_outline),
+              title: Text(t.rateApp),
+              onTap: Ol1nLiveOps.review.openStorePage,
+            ),
           if (signedIn) ...[
             const Divider(),
             ListTile(
