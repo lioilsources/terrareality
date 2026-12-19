@@ -225,8 +225,8 @@ covers Q-LEASE-5 and Q-GDPR-2…6). Nothing in the brief is approved.
   operator procedure within a further 30 days, backups expire on their own schedule; cancelled imports are
   pseudonymised after 30 days. None of this is implemented. Status: open.
 - **Q-GDPR-11 Hosting and sub-processors of the pilot.** The pilot runs on the operator's own server in the
-  Czech Republic behind a Cloudflare Tunnel (`infra/nas`), not on the Hetzner layout that the privacy draft,
-  ADR 0012 and `docs/legal/dpa-checklist.md` describe; e-mail goes through an external provider that the
+  Czech Republic behind a Cloudflare Tunnel (`infra/nas`), not on the Hetzner layout of ADR 0012 (the privacy
+  draft and `docs/legal/dpa-checklist.md` name the own server and Cloudflare since December 2026); e-mail goes through an external provider that the
   checklist does not name. Questions: (a) is Cloudflare a sub-processor (it terminates TLS and can see the
   traffic) with a transfer outside the EEA, and under which mechanism; (b) which sub-processors must the
   landlord DPA and the privacy policy list for the pilot, and is a general authorisation with a notice period

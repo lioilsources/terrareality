@@ -357,9 +357,10 @@ po svou dobu uložení. Co je nutné smazat, do kdy, a smí si provozovatel něc
 ### 3.6 Q-GDPR-11 Hosting a další zpracovatelé pilotu (nová)
 
 **Otázka.** Pilot běží na vlastním serveru provozovatele v České republice za Cloudflare Tunnel. Návrh
-zásad ochrany osobních údajů, ADR 0012 a `docs/legal/dpa-checklist.md` popisují hosting u Hetzneru
-a Cloudflare nezmiňují. Které další zpracovatele je nutné uvést, s jakým nástrojem předání a která
-bezpečnostní opatření má zpracovatelská smlouva slibovat?
+zásad ochrany osobních údajů a `docs/legal/dpa-checklist.md` to od prosince 2026 uvádějí (vlastní server
+místo Hetzneru, Cloudflare jako příjemce k ověření); ADR 0012 dál popisuje pozdější variantu u Hetzneru.
+Které další zpracovatele je nutné uvést, s jakým nástrojem předání a která bezpečnostní opatření má
+zpracovatelská smlouva slibovat?
 
 **Navržená odpověď.**
 
