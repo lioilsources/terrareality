@@ -5,6 +5,7 @@ import 'src/api/api_provider.dart';
 import 'src/app.dart';
 import 'src/auth/token_store.dart';
 import 'src/crash/crash_reporter.dart';
+import 'src/review/review_moments.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,7 @@ Future<void> main() async {
   final apiUrl = defaultApiUrl();
   const store = SecureTokenStore();
   final token = await restoreSession(store);
+  await startReviewPrompt();
   final reporter = crashReporterFromEnvironment();
   // Sentry installs its own handlers; the no-op reporter just logs.
   if (reporter is NoopCrashReporter) {

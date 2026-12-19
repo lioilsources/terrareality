@@ -7,6 +7,7 @@ import 'package:terra_api/api.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../common/api_error.dart';
 import '../messaging/conversations_screen.dart' show titleOf;
+import '../review/review_moments.dart';
 import 'applications_repository.dart';
 
 final myApplicationsProvider = FutureProvider.autoDispose<List<Application>>(
@@ -81,12 +82,14 @@ class ApplicationScreen extends ConsumerWidget {
     final fmt = DateFormat.yMMMEd(locale).add_Hm();
     final detail = ref.watch(applicationDetailProvider(id));
     final repo = ref.read(applicationsRepositoryProvider);
-    Future<void> run(Future<void> Function() action, String done) async {
+    Future<void> run(Future<void> Function() action, String done, {String? success}) async {
       try {
         await action();
         ref.invalidate(applicationDetailProvider(id));
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+        if (success != null) reviewSuccess(success);
       } catch (e) {
+        reviewNegative('application');
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage(t, e))));
       }
     }
@@ -135,7 +138,7 @@ class ApplicationScreen extends ConsumerWidget {
                     subtitle: Text('${s.durationMin} min${s.note.isEmpty ? '' : ' · ${s.note}'}'),
                     trailing: s.booked < s.capacity
                         ? FilledButton.tonal(
-                            onPressed: () => run(() => repo.book(id, s.id), t.booked),
+                            onPressed: () => run(() => repo.book(id, s.id), t.booked, success: 'viewing_booked'),
                             child: Text(t.book),
                           )
                         : Text(t.slotFull),

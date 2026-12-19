@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../common/api_error.dart';
 import '../common/money.dart';
 import '../platform/url_opener.dart';
+import '../review/review_moments.dart';
 import 'leases_repository.dart';
 import 'payments_repository.dart';
 
@@ -195,11 +196,13 @@ class _SignLeaseButtonState extends ConsumerState<SignLeaseButton> {
         messenger.showSnackBar(SnackBar(content: Text(opened ? t.signContinue : t.actionFailed)));
       } else if (res.signed) {
         messenger.showSnackBar(SnackBar(content: Text(t.signDone)));
+        reviewSuccess('lease_signed');
       }
       ref.invalidate(leaseProvider(widget.leaseId));
       ref.invalidate(myLeasesProvider);
     } catch (e) {
       final code = errorCode(e);
+      reviewNegative('sign');
       messenger.showSnackBar(SnackBar(
         key: const Key('sign-error'),
         content: Text(switch (code) {

@@ -341,5 +341,9 @@
   "resetDone": "Heslo je změněné. Přihlaste se novým heslem.",
   "passwordTooShort": "Heslo musí mít alespoň 12 znaků.",
   "passwordTooWeak": "Heslo je příliš snadno uhodnutelné. Zvolte jiné.",
-  "passwordBreached": "Toto heslo se objevilo v úniku dat. Zvolte jiné."
+  "passwordBreached": "Toto heslo se objevilo v úniku dat. Zvolte jiné.",
+  "rateApp": "Ohodnotit appku",
+  "@rateApp": {
+    "description": "Settings row that opens the app page in the App Store or Google Play to rate it"
+  }
 }
