@@ -69,6 +69,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      # The generator jar comes from Maven Central, which rate-limits the runners (HTTP 429).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/@openapitools/openapi-generator-cli/versions
+          key: openapi-generator-${{ hashFiles('openapitools.json', 'package-lock.json') }}
+          restore-keys: openapi-generator-
       - name: Generated clients are up to date
         run: |
           npm run gen
@@ -145,11 +151,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
+          # The same line as the release workflows: a new stable must not turn CI red on its own.
+          flutter-version: "3.50.x"
           channel: stable
           cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
-      - run: flutter analyze
+      # Deprecation notes (flutter/material.dart after 3.47) are infos; warnings and errors still fail.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   vision:
