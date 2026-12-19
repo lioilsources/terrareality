@@ -11,9 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// `version` of `pubspec.yaml`; `test/review_prompt_test.dart` keeps them equal.
 const kAppVersion = '0.1.0';
 
-/// The numeric App Store id (`apple_id` in StoreMetrics `apps.yaml`); null
-/// until the app is on the App Store.
-const String? kAppStoreId = null;
+/// The numeric App Store id (`apple_id` in StoreMetrics `apps.yaml`).
+const String? kAppStoreId = '6841292609';
 
 /// Whether "Rate the app" has a store page to open: iOS needs the id.
 bool get canOpenStorePage => !kIsWeb && (kAppStoreId != null || defaultTargetPlatform == TargetPlatform.android);
