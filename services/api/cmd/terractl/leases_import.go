@@ -21,7 +21,8 @@ import (
 	platformdb "github.com/terrareality/terrareality/services/api/internal/platform/db"
 )
 
-const leasesUsage = "usage: terractl leases import --org <org-id-or-name> --csv <file> [--dry-run]"
+const leasesUsage = "usage: terractl leases import --org <org-id-or-name> --csv <file> [--dry-run]" +
+	" | leases synth [--count 60] [--seed 1] [--cutover YYYY-MM-DD] [--payee-iban i] [--payee-name n] [--first-vs n] [--out file]"
 
 // leasesCmd implements
 //
