@@ -127,3 +127,39 @@ func TestImgproxyURLTTL(t *testing.T) {
 		t.Fatal("negative ttl accepted")
 	}
 }
+
+// BANK_PROVIDER=off (no open banking, statement files only) is the one bank
+// setting every environment accepts without credentials, prod included;
+// prod still refuses the mock, and a mistyped provider is an error instead
+// of silently becoming the mock.
+func TestBankProviderOff(t *testing.T) {
+	staging(t)
+	t.Setenv("GOCARDLESS_SECRET_ID", "")
+	t.Setenv("BANK_PROVIDER", "off")
+	c, err := Load()
+	if err != nil || c.BankProvider != "off" {
+		t.Fatalf("staging with BANK_PROVIDER=off: %q, %v", c.BankProvider, err)
+	}
+	t.Setenv("BANK_PROVIDER", "of")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER") {
+		t.Fatalf("unknown bank provider: %v", err)
+	}
+
+	t.Setenv("APP_ENV", "prod")
+	t.Setenv("STRIPE_SECRET_KEY", "sk_live_x")
+	t.Setenv("STRIPE_WEBHOOK_SECRET", "whsec_live")
+	t.Setenv("STRIPE_MODE", "live")
+	t.Setenv("REVOLUT_MODE", "live")
+	t.Setenv("BANK_PROVIDER", "off")
+	if c, err = Load(); err != nil || c.BankProvider != "off" {
+		t.Fatalf("prod with BANK_PROVIDER=off: %q, %v", c.BankProvider, err)
+	}
+	t.Setenv("BANK_PROVIDER", "mock")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER=mock") {
+		t.Fatalf("prod with the mock bank: %v", err)
+	}
+	t.Setenv("BANK_PROVIDER", "nordigen")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER must be") {
+		t.Fatalf("prod with an unknown bank provider: %v", err)
+	}
+}

@@ -247,6 +247,8 @@ Name | Type | Description  | Notes
 
 Link the landlord's account (open banking AIS, read only)
 
+Errors: 409 `bank_linking_disabled` on an instance without an open-banking provider (`BANK_PROVIDER=off`; see `linking_enabled` of the bank overview): add the account by its IBAN and upload statement files instead.
+
 ### Example
 ```dart
 import 'package:terra_api/api.dart';

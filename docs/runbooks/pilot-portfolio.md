@@ -71,7 +71,25 @@ statický web tržiště (§7), celou sekci Mobil (§8), tunel na Spark (§9).
 
 ## 2. Nasazení
 
-První nasazení stacku je ruční krok vlastníka: `infra/nas/README.md` „First deploy of a profile“.
+První nasazení stacku je ruční krok vlastníka (`infra/nas/README.md`, „First deploy of a
+profile“). Než ho spustí, musí existovat:
+
+- kopie záloh mimo JODU a upozornění na výpadek (podmínka rozhodnutí o hostingu);
+- datové adresáře `prod` na poolu (databáze jako vlastní dataset), jiné než má `qa`;
+- tunel pro `prod`: pět hostů v DNS, pověření a `config-prod.yml` v `infra/nas/cloudflared/` na JODĚ;
+- poštovní schránka pro odesílání (`SMTP_*`): bez ní se nikdo nepřihlásí.
+
+Pak jeden příkaz z Macu; hodnoty jsou v soukromých poznámkách k infrastruktuře, ne v repu:
+
+    scripts/joda.sh init-env prod TERRA_SUBNET=<volná /24> TERRA_DB_DIR=<…/prod/db> TERRA_POOL_DIR=<…/prod> \
+      APP_DOMAIN=<…> API_DOMAIN=<…> SITE_DOMAIN=<…> IMG_DOMAIN=<…> S3_DOMAIN=<…> && make deploy PROFILE=prod
+
+`init-env` založí `.env.prod` (práva 600) s vlastními tajemstvími a vypíše názvy proměnných, které
+zůstaly nevyplněné; existující soubor nepřepíše. `make deploy` s nevyplněným souborem skončí dřív,
+než cokoli spustí. `SMTP_ADDR`, `SMTP_USERNAME` a `SMTP_PASSWORD` se doplní přímo v souboru na
+JODĚ a nasazení se zopakuje. Po startu: `https://$API_DOMAIN/healthz`, `scripts/joda.sh compose prod ps`
+a log api kvůli varováním o vývojových hodnotách (§1).
+
 Další nasazení: `make deploy PROFILE=prod`. Těžké úlohy (sestavení obrazů při nasazení, zkouška
 obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
 
@@ -141,12 +159,12 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
 
 ## 5. Co je v pilotu vypnuté
 
-| Co                                             | Jak                                                                                              | Zapnutí                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| AI návrhy (atributy, texty, moderace, shrnutí) | `FEATURE_FLAGS` v `.env.prod`, případně prázdné `LLM_BASE_URL`                                   | backoffice → flagy                                               |
-| Rizikové skóre nájmu                           | flag `portfolio.risk`, mimo vývoj vypnutý: nic se nepočítá, neukládá ani nezobrazuje             | `FEATURE_FLAGS=portfolio.risk` nebo backoffice; nejdřív Q-RISK-1 |
-| Ověření telefonu                               | `PHONE_VERIFICATION=false` (chybí SMS brána)                                                     | po dodání brány                                                  |
-| Propojení banky přes open banking              | pilot nahrává výpisy; `BANK_PROVIDER` zůstává `mock`, tlačítko „Propojit banku“ proto nepoužívat | po výběru poskytovatele (OQ-21)                                  |
+| Co                                             | Jak                                                                                                                                                                                     | Zapnutí                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| AI návrhy (atributy, texty, moderace, shrnutí) | `FEATURE_FLAGS` v `.env.prod`, případně prázdné `LLM_BASE_URL`                                                                                                                          | backoffice → flagy                                               |
+| Rizikové skóre nájmu                           | flag `portfolio.risk`, mimo vývoj vypnutý: nic se nepočítá, neukládá ani nezobrazuje                                                                                                    | `FEATURE_FLAGS=portfolio.risk` nebo backoffice; nejdřív Q-RISK-1 |
+| Ověření telefonu                               | `PHONE_VERIFICATION=false` (chybí SMS brána): web kartu „Telefon“ ani krok „Ověřený telefon“ neukazuje                                                                                  | po dodání brány                                                  |
+| Propojení banky přes open banking              | `BANK_PROVIDER=off` (výchozí v profilu `prod`): web tlačítko „Propojit účet“ neukazuje, API propojení odmítne (`bank_linking_disabled`); účet se přidá podle IBAN a nahrávají se výpisy | po výběru poskytovatele (OQ-21)                                  |
 
 ## 6. Zkouška na syntetických datech
 
@@ -211,4 +229,6 @@ dny a rent roll chce přihlášeného člena organizace. Obojí kryjí testy vý
 - Upomínka, jejíž den už minul o víc než 12 hodin, se neposílá. Nájem převzatý po splatnosti
   běžícího měsíce tak za ten měsíc upomínku nedostane; dluh je vidět v rent rollu.
 - Sken smlouvy nejde smazat, jen nahradit novějším.
+- Účet propojený dřív přes zkušební banku (`BANK_PROVIDER=mock`) zůstane po přepnutí na `off` v seznamu
+  na stránce Banka; nesynchronizuje se a nejde smazat. Výpisy nahrávej k účtu přidanému podle IBAN.
 - Mobilní aplikace: obrazovka portfolia s vypnutým skóre není vyzkoušená.

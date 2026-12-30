@@ -137,8 +137,9 @@ follows until decided otherwise.
   on the NAS backs the Temporal databases up meanwhile.
 - **OQ-34 Environment of the pilot production.** `APP_ENV=prod` refuses the mock Stripe, Revolut and bank
   providers, so the NAS profile `prod` runs as `staging`: HSTS is set explicitly, unsafe dev values are
-  only warned about, and `BANK_PROVIDER=mock` leaves a "link a bank" button that links nothing real.
-  Proposal: `BANK_PROVIDER=off` (statement files only) and prod checks that follow the enabled features.
+  only warned about. The bank part is done: `BANK_PROVIDER=off` (statement files only, the default of
+  the NAS profile `prod`) is accepted in every environment and removes the "link a bank" button.
+  Proposal for the rest: prod checks that follow the enabled features.
 - **OQ-35 Statement formats.** The import reads CSV exports with a header and a column mapping saved per
   account. Which banks does the pilot manager use, and is CSV enough (ABO/GPC, CAMT.053)? Proposal: get
   the header of a real export from the manager before the pilot and add formats on demand.

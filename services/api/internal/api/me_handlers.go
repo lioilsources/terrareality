@@ -15,7 +15,10 @@ func (s *Server) me(ctx context.Context) (gen.Me, error) {
 	if err != nil {
 		return gen.Me{}, err
 	}
-	return meDTO(v), nil
+	me := meDTO(v)
+	phone := !s.Account.Cfg.DisablePhoneVerification
+	me.PhoneVerificationEnabled = &phone
+	return me, nil
 }
 
 // GetMe implements GET /v1/me.

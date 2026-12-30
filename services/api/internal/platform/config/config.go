@@ -128,7 +128,7 @@ type Config struct {
 	// Leasing (M6).
 	TypstBin          string // typst binary for lease documents
 	TemplatesReviewed bool   // lawyer reviewed the templates: no DRAFT watermark
-	BankProvider      string // mock | gocardless
+	BankProvider      string // mock | gocardless | off (statement files only, allowed in every environment)
 	GoCardlessID      string
 	GoCardlessKey     string
 
@@ -361,6 +361,11 @@ func Load() (Config, error) {
 	}
 	if c.CentrifugoURL != "" && c.CentrifugoTokenSecret == "" {
 		return c, fmt.Errorf("CENTRIFUGO_TOKEN_SECRET is required with CENTRIFUGO_API_URL")
+	}
+	switch c.BankProvider {
+	case "mock", "gocardless", "off":
+	default:
+		return c, fmt.Errorf("BANK_PROVIDER must be mock|gocardless|off, got %q", c.BankProvider)
 	}
 	if c.BankProvider == "mock" && c.Env == "prod" {
 		return c, fmt.Errorf("BANK_PROVIDER=mock is not allowed in prod")

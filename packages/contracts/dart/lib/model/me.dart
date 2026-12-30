@@ -20,6 +20,7 @@ class Me {
     required this.locale,
     this.phone,
     required this.phoneVerified,
+    this.phoneVerificationEnabled,
     required this.verificationLevel,
     this.identity,
     required this.mfaEnabled,
@@ -50,6 +51,15 @@ class Me {
   String? phone;
 
   bool phoneVerified;
+
+  /// Always sent. SMS phone verification is switched on on this instance (`PHONE_VERIFICATION`); off: `POST /v1/me/phone` answers 503 `phone_verification_unavailable`, so clients hide the phone form.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? phoneVerificationEnabled;
 
   VerificationLevel verificationLevel;
 
@@ -102,6 +112,7 @@ class Me {
     other.locale == locale &&
     other.phone == phone &&
     other.phoneVerified == phoneVerified &&
+    other.phoneVerificationEnabled == phoneVerificationEnabled &&
     other.verificationLevel == verificationLevel &&
     other.identity == identity &&
     other.mfaEnabled == mfaEnabled &&
@@ -122,6 +133,7 @@ class Me {
     (locale.hashCode) +
     (phone == null ? 0 : phone!.hashCode) +
     (phoneVerified.hashCode) +
+    (phoneVerificationEnabled == null ? 0 : phoneVerificationEnabled!.hashCode) +
     (verificationLevel.hashCode) +
     (identity == null ? 0 : identity!.hashCode) +
     (mfaEnabled.hashCode) +
@@ -133,7 +145,7 @@ class Me {
     (organizations.hashCode);
 
   @override
-  String toString() => 'Me[id=$id, email=$email, emailVerified=$emailVerified, displayName=$displayName, locale=$locale, phone=$phone, phoneVerified=$phoneVerified, verificationLevel=$verificationLevel, identity=$identity, mfaEnabled=$mfaEnabled, recoveryCodesLeft=$recoveryCodesLeft, hasPassword=$hasPassword, isStaff=$isStaff, createdAt=$createdAt, impersonator=$impersonator, organizations=$organizations]';
+  String toString() => 'Me[id=$id, email=$email, emailVerified=$emailVerified, displayName=$displayName, locale=$locale, phone=$phone, phoneVerified=$phoneVerified, phoneVerificationEnabled=$phoneVerificationEnabled, verificationLevel=$verificationLevel, identity=$identity, mfaEnabled=$mfaEnabled, recoveryCodesLeft=$recoveryCodesLeft, hasPassword=$hasPassword, isStaff=$isStaff, createdAt=$createdAt, impersonator=$impersonator, organizations=$organizations]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -148,6 +160,11 @@ class Me {
       json[r'phone'] = null;
     }
       json[r'phone_verified'] = this.phoneVerified;
+    if (this.phoneVerificationEnabled != null) {
+      json[r'phone_verification_enabled'] = this.phoneVerificationEnabled;
+    } else {
+      json[r'phone_verification_enabled'] = null;
+    }
       json[r'verification_level'] = this.verificationLevel;
     if (this.identity != null) {
       json[r'identity'] = this.identity;
@@ -202,6 +219,7 @@ class Me {
         locale: UserLocale.fromJson(json[r'locale'])!,
         phone: mapValueOfType<String>(json, r'phone'),
         phoneVerified: mapValueOfType<bool>(json, r'phone_verified')!,
+        phoneVerificationEnabled: mapValueOfType<bool>(json, r'phone_verification_enabled'),
         verificationLevel: VerificationLevel.fromJson(json[r'verification_level'])!,
         identity: VerifiedIdentity.fromJson(json[r'identity']),
         mfaEnabled: mapValueOfType<bool>(json, r'mfa_enabled')!,

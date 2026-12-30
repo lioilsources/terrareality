@@ -13,6 +13,9 @@ x-logging: &logging
 x-prod-env: &prod-env
   CLAMAV_ADDR: clamav:3310
   HSTS: "true"
+  # No open banking on a stack with real users until a provider is chosen: the web hides
+  # "link account" and landlords upload statement files. qa keeps the api's default (mock).
+  BANK_PROVIDER: ${BANK_PROVIDER:-off}
 
 services:
   db:

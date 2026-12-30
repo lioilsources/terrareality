@@ -9,10 +9,15 @@
 
 	let { data, form }: PageProps = $props();
 	const me = $derived(data.me);
+	// Without SMS verification on this instance the phone step cannot be
+	// done, so it is listed only when it already is.
+	const phoneStep = $derived(me.phone_verification_enabled === true || me.phone_verified);
 	const checks = $derived([
 		{ ok: me.email_verified, label: m.check_email(), href: '/admin' },
 		{ ok: me.mfa_enabled, label: m.check_mfa(), href: '/admin/settings/security' },
-		{ ok: me.phone_verified, label: m.check_phone(), href: '/admin/settings/profile' },
+		...(phoneStep
+			? [{ ok: me.phone_verified, label: m.check_phone(), href: '/admin/settings/profile' }]
+			: []),
 		{
 			ok: me.verification_level === 'identity',
 			label: m.check_identity(),

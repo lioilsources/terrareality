@@ -80,6 +80,7 @@ const byCode: Record<string, () => string> = {
 	payment_provider_unavailable: m.err_payment_provider_unavailable,
 	bank_not_linked: m.err_bank_not_linked,
 	bank_unavailable: m.err_bank_unavailable,
+	bank_linking_disabled: m.err_bank_linking_disabled,
 	billing_unavailable: m.err_billing_unavailable,
 	invitation_expired: m.err_invitation_expired,
 	invalid_transition: m.err_invalid_transition,
