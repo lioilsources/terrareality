@@ -17,13 +17,17 @@
 	const locale = getLocale();
 	// Errors and results of a statement form are shown inside it.
 	const statementFor = $derived(form && 'statementFor' in form ? form.statementFor : null);
-	const hasSynced = $derived(data.bank.connections.some((c) => c.provider !== 'file'));
+	// Off on an instance without an open-banking provider: statement files only.
+	const linking = $derived(data.bank.linking_enabled === true);
+	const hasSynced = $derived(linking && data.bank.connections.some((c) => c.provider !== 'file'));
 </script>
 
 <svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
 <div class="grid gap-6">
 	<Card title={m.bank_title()}>
-		<p class="mb-4 text-sm text-[var(--muted)]">{m.bank_lead()} {m.bank_lead_file()}</p>
+		<p class="mb-4 text-sm text-[var(--muted)]" data-testid="bank-lead">
+			{#if linking}{m.bank_lead()} {m.bank_lead_file()}{:else}{m.bank_lead_files_only()}{/if}
+		</p>
 		{#if form?.error && !statementFor}<div class="mb-3">
 				<Alert kind="error">{form.error}</Alert>
 			</div>{/if}
@@ -61,10 +65,12 @@
 			{/each}
 		</ul>
 		<div class="flex flex-wrap gap-3">
-			<form method="POST" action="?/connect" use:enhance class="flex gap-2">
-				<input name="institution_id" placeholder={m.bank_institution()} class={field} />
-				<Button type="submit" variant="secondary">{m.bank_connect()}</Button>
-			</form>
+			{#if linking}
+				<form method="POST" action="?/connect" use:enhance class="flex gap-2">
+					<input name="institution_id" placeholder={m.bank_institution()} class={field} />
+					<Button type="submit" variant="secondary">{m.bank_connect()}</Button>
+				</form>
+			{/if}
 			<form method="POST" action="?/account" use:enhance class="flex gap-2">
 				<input
 					name="iban"

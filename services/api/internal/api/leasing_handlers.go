@@ -650,7 +650,8 @@ func (s *Server) GetBankOverview(ctx context.Context, r gen.GetBankOverviewReque
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetBankOverview200JSONResponse{Connections: []gen.BankConnection{}, Transactions: []gen.BankTransaction{}}
+	linking := s.Leases.BankLinking()
+	out := gen.GetBankOverview200JSONResponse{LinkingEnabled: &linking, Connections: []gen.BankConnection{}, Transactions: []gen.BankTransaction{}}
 	for _, c := range conns {
 		out.Connections = append(out.Connections, bankConnDTO(c))
 	}

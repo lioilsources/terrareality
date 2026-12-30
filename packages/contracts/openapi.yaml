@@ -2638,6 +2638,7 @@ paths:
       tags: [leasing]
       operationId: connectBank
       summary: Link the landlord's account (open banking AIS, read only)
+      description: "Errors: 409 `bank_linking_disabled` on an instance without an open-banking provider (`BANK_PROVIDER=off`; see `linking_enabled` of the bank overview): add the account by its IBAN and upload statement files instead."
       parameters: [{ $ref: "#/components/parameters/OrgId" }]
       requestBody:
         required: true
@@ -3605,6 +3606,7 @@ components:
         locale: { $ref: "#/components/schemas/UserLocale" }
         phone: { type: string }
         phone_verified: { type: boolean }
+        phone_verification_enabled: { type: boolean, description: "Always sent. SMS phone verification is switched on on this instance (`PHONE_VERIFICATION`); off: `POST /v1/me/phone` answers 503 `phone_verification_unavailable`, so clients hide the phone form." }
         verification_level: { $ref: "#/components/schemas/VerificationLevel" }
         identity: { $ref: "#/components/schemas/VerifiedIdentity" }
         mfa_enabled: { type: boolean }
@@ -5100,6 +5102,7 @@ components:
       type: object
       required: [connections, transactions]
       properties:
+        linking_enabled: { type: boolean, description: "Always sent. Linking an account through open banking is available on this instance (`BANK_PROVIDER` is not `off`); off: accounts are added by IBAN and fed by statement files only, and `connectBank` answers 409 `bank_linking_disabled`." }
         connections: { type: array, items: { $ref: "#/components/schemas/BankConnection" } }
         transactions: { type: array, items: { $ref: "#/components/schemas/BankTransaction" } }
         transactions_next_before: { type: string, format: uuid, description: Cursor of the next page of transactions (absent on the last page). }

@@ -256,7 +256,9 @@ func mailDomain(from string) string {
 }
 
 // Leasing builds the lease service; mockBank is non-nil when the mock bank is
-// active (the dev transaction endpoint needs it).
+// active (the dev transaction endpoint needs it). BANK_PROVIDER=off leaves
+// the service without a bank provider: linking is refused and accounts are
+// fed by statement files only.
 func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, outbox notify.Outbox, log *slog.Logger) (*leasing.Service, *leasing.MockBank) {
 	svc := &leasing.Service{Pool: pool, Render: leasing.Typst{Bin: cfg.TypstBin},
 		Signers: map[string]leasing.SignatureProvider{"mock": leasing.MockSigner{}}, Blob: d.Blob, Scanner: d.Scanner, Jobs: jobs,
@@ -265,6 +267,7 @@ func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, o
 	switch cfg.BankProvider {
 	case "gocardless":
 		svc.Bank = leasing.NewGoCardless(cfg.GoCardlessID, cfg.GoCardlessKey)
+	case "off":
 	default:
 		mock = &leasing.MockBank{}
 		svc.Bank = mock

@@ -2576,7 +2576,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Link the landlord's account (open banking AIS, read only) */
+        /**
+         * Link the landlord's account (open banking AIS, read only)
+         * @description Errors: 409 `bank_linking_disabled` on an instance without an open-banking provider (`BANK_PROVIDER=off`; see `linking_enabled` of the bank overview): add the account by its IBAN and upload statement files instead.
+         */
         post: operations["connectBank"];
         delete?: never;
         options?: never;
@@ -3386,6 +3389,8 @@ export interface components {
             locale: components["schemas"]["UserLocale"];
             phone?: string;
             phone_verified: boolean;
+            /** @description Always sent. SMS phone verification is switched on on this instance (`PHONE_VERIFICATION`); off: `POST /v1/me/phone` answers 503 `phone_verification_unavailable`, so clients hide the phone form. */
+            phone_verification_enabled?: boolean;
             verification_level: components["schemas"]["VerificationLevel"];
             identity?: components["schemas"]["VerifiedIdentity"];
             mfa_enabled: boolean;
@@ -5118,6 +5123,8 @@ export interface components {
             rows_truncated: boolean;
         };
         BankOverview: {
+            /** @description Always sent. Linking an account through open banking is available on this instance (`BANK_PROVIDER` is not `off`); off: accounts are added by IBAN and fed by statement files only, and `connectBank` answers 409 `bank_linking_disabled`. */
+            linking_enabled?: boolean;
             connections: components["schemas"]["BankConnection"][];
             transactions: components["schemas"]["BankTransaction"][];
             /**

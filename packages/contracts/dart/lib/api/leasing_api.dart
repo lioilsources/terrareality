@@ -264,6 +264,8 @@ class LeasingApi {
 
   /// Link the landlord's account (open banking AIS, read only)
   ///
+  /// Errors: 409 `bank_linking_disabled` on an instance without an open-banking provider (`BANK_PROVIDER=off`; see `linking_enabled` of the bank overview): add the account by its IBAN and upload statement files instead.
+  ///
   /// Note: This method returns the HTTP [Response].
   ///
   /// Parameters:
@@ -298,6 +300,8 @@ class LeasingApi {
   }
 
   /// Link the landlord's account (open banking AIS, read only)
+  ///
+  /// Errors: 409 `bank_linking_disabled` on an instance without an open-banking provider (`BANK_PROVIDER=off`; see `linking_enabled` of the bank overview): add the account by its IBAN and upload statement files instead.
   ///
   /// Parameters:
   ///

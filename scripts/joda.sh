@@ -4,6 +4,10 @@
 #   joda.sh deploy qa|prod         full stack from infra/nas: qa = the terra-staging project that
 #                                  already runs on JODA (its .env), prod = terra-prod (.env.prod)
 #   joda.sh compose qa|prod <args> docker compose of that stack (ps, logs -f api, exec db psql ...)
+#   joda.sh init-env qa|prod [NAME=value ...]
+#                                  create the stack's env file on JODA from .env.example with fresh
+#                                  secrets and the given values (never overwrites), then list the
+#                                  names that still hold a placeholder
 #   joda.sh images                 build terra/{api,web,vision} on JODA
 #   joda.sh restore-test           scripts/restore-test.sh on JODA
 #   joda.sh sync                   only mirror the checkout
@@ -98,12 +102,27 @@ compose() {
     && SITE_DIST=./$SITE docker compose -p $PROJECT --env-file $ENVF $(printf '%q ' "$@")"
 }
 
+# What makes an env file unfinished: a placeholder from .env.example, and for prod an empty
+# SMTP_ADDR (sign-in is by e-mail link, so a stack with real users needs a relay).
+unfinished_pattern() {
+  local pat='^[A-Z_0-9]+=.*(CHANGE_ME|example\.com)'
+  if [ "$1" = prod ]; then pat="$pat|^SMTP_ADDR=\$"; fi
+  printf '%s' "$pat"
+}
+
 deploy() {
   local p=$1
   stack "$p"
   sync
   if ! ssh "$JODA" "test -f $DIR/infra/nas/$ENVF"; then
     echo "missing ~/$DIR/infra/nas/$ENVF on $JODA: start from infra/nas/.env.example (infra/nas/README.md)" >&2
+    exit 1
+  fi
+  # A file `init-env` created and nobody finished must not start a stack.
+  local left
+  left=$(ssh "$JODA" "grep -E $(printf %q "$(unfinished_pattern "$p")") $DIR/infra/nas/$ENVF | cut -d= -f1 | tr '\n' ' '" || true)
+  if [ -n "$left" ]; then
+    echo "$ENVF on $JODA is not finished, fill in: $left" >&2
     exit 1
   fi
   # The site is built here (Node) for this stack's domains and copied next to the compose file.
@@ -143,6 +162,57 @@ REMOTE
   echo "deployed $PROJECT: https://$api/healthz"
 }
 
+# The env file of a stack exists only on JODA. This creates it once from .env.example: every
+# CHANGE_ME_hex32 placeholder gets its own `openssl rand -hex 32`, and NAME=value arguments replace
+# the lines of those names (plain values only: ranges, domains, paths; a password belongs in the
+# file, not in a command line). Values are never printed: the output is the names of the variables
+# that still hold a placeholder (for prod also an empty SMTP_ADDR).
+init_env() {
+  local p=$1; shift
+  stack "$p"
+  local kv
+  for kv in "$@"; do
+    if ! [[ $kv =~ ^[A-Z][A-Z0-9_]*=[A-Za-z0-9._:/@-]+$ ]]; then
+      echo "init-env takes NAME=value with a plain value, got '${kv%%=*}=...'" >&2; exit 2
+    fi
+  done
+  sync
+  ssh "$JODA" "bash -s -- $(printf '%q ' "$ENVF" "$(unfinished_pattern "$p")" "$@")" <<'REMOTE'
+set -euo pipefail
+envf=$1 unfinished=$2; shift 2
+cd ~/deploy/terrareality/infra/nas
+if [ -e "$envf" ]; then
+  echo "$envf exists on $(hostname), left as it is"
+else
+  umask 077
+  while IFS= read -r line; do
+    name=${line%%=*}
+    given=
+    for kv in "$@"; do
+      if [ "${kv%%=*}" = "$name" ]; then given=$kv; fi
+    done
+    if [ -n "$given" ]; then
+      printf '%s\n' "$given"
+    else
+      case $line in
+        *=CHANGE_ME_hex32*) printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    fi
+  done < .env.example > "$envf.new"
+  mv "$envf.new" "$envf"
+  chmod 600 "$envf"
+  echo "created $envf (mode 600) with fresh secrets"
+fi
+left=$(grep -E "$unfinished" "$envf" | cut -d= -f1 | tr '\n' ' ' || true)
+if [ -n "$left" ]; then
+  echo "still to fill in: $left"
+else
+  echo "nothing left to fill in $envf"
+fi
+REMOTE
+}
+
 images() {
   sync
   local version commit built
@@ -166,6 +236,7 @@ case $cmd in
   dev) dev "$@" ;;
   deploy) deploy "${1:?profile qa|prod}" ;;
   compose) compose "${1:?profile qa|prod}" "${@:2}" ;;
+  init-env) init_env "${1:?profile qa|prod}" "${@:2}" ;;
   images) images ;;
   restore-test) restore_test ;;
   sync) sync ;;

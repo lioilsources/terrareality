@@ -46,13 +46,21 @@ matter are set explicitly (HSTS here; the mock sign-in is refused outside dev an
 
 The first deploy of a stack is a manual step of the owner; an agent prepares, Olin runs it.
 
-1. On JODA create `~/deploy/terrareality/infra/nas/.env.<p>` from `.env.example` (`chmod 600`;
-   qa is `.env`): secrets (`openssl rand -hex 32` each), the five domains,
+1. Create the env file on JODA, `~/deploy/terrareality/infra/nas/.env.<p>` (qa is `.env`), from
+   `.env.example`. `scripts/joda.sh init-env <p> [NAME=value ...]` does it from the Mac: it mirrors
+   the checkout, writes the file with mode 600, gives every `CHANGE_ME_hex32` its own
+   `openssl rand -hex 32`, sets the lines named on the command line (plain values such as
+   `TERRA_SUBNET`, the domains, `TERRA_DB_DIR`; passwords are edited in the file, not typed into a
+   command) and prints the names that still hold a placeholder. An existing file is never
+   overwritten, and `make deploy` refuses a file that still holds `CHANGE_ME` or `example.com`
+   (prod also one with an empty `SMTP_ADDR`).
+   What the file needs: secrets (`openssl rand -hex 32` each), the five domains,
    `TERRA_DB_DIR`/`TERRA_POOL_DIR` (different for qa and prod; the deploy refuses to start a stack
    whose `TERRA_DB_DIR` equals the other profile's), `TERRA_TAG`, mail (`SMTP_*`; sign-in is by
    e-mail link, so real users need real mail), optionally `LLM_BASE_URL` (AiStack gateway on the
    Spark over LAN, e.g. `http://$SPARK_HOST:8080/v1`), `FEATURE_FLAGS`, `IMGPROXY_URL_TTL`,
-   `SESSION_MAX_AGE` (default 2160h), `PHONE_VERIFICATION` (default false), the app-link values
+   `SESSION_MAX_AGE` (default 2160h), `PHONE_VERIFICATION` (default false), `BANK_PROVIDER`
+   (prod profile only: default `off` = statement files, no "link account" button), the app-link values
    `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` (`docs/runbooks/launch.md` §8).
    prod also needs `COMPOSE_FILE` with `docker-compose.prod.yml` (the deploy refuses prod without
    it), `TEMPORAL_DB_PASSWORD` and `TERRA_SUBNET`.

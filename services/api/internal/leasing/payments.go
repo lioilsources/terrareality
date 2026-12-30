@@ -499,10 +499,19 @@ func (s *Service) ConfirmSettlement(ctx context.Context, p *auth.Principal, id u
 // ---------------------------------------------------------------------------
 // Bank connections and matching.
 
+// errBankLinkingDisabled answers linking on an instance without an
+// open-banking provider (BANK_PROVIDER=off, Service.Bank nil).
+var errBankLinkingDisabled = apperr.Conflict("bank_linking_disabled", "linking a bank account is switched off; add the account by its IBAN and upload statement files")
+
+// BankLinking reports whether an open-banking provider is configured.
+// Without one accounts are added by IBAN (ProviderFile) and fed by statement
+// files only.
+func (s *Service) BankLinking() bool { return s.Bank != nil }
+
 // ConnectBank starts linking the landlord's account. The mock links at once.
 func (s *Service) ConnectBank(ctx context.Context, p *auth.Principal, orgID uuid.UUID, institution, redirect string) (db.BankConnection, string, error) {
 	if s.Bank == nil {
-		return db.BankConnection{}, "", apperr.Unprocessable("bank_unavailable", "bank connections are not configured")
+		return db.BankConnection{}, "", errBankLinkingDisabled
 	}
 	var conn db.BankConnection
 	err := s.asUser(ctx, p, func(q *db.Queries, _ pgx.Tx) error {
@@ -533,6 +542,9 @@ func (s *Service) ConnectBank(ctx context.Context, p *auth.Principal, orgID uuid
 
 // FinishBank completes linking after the landlord returned from the bank.
 func (s *Service) FinishBank(ctx context.Context, p *auth.Principal, orgID, id uuid.UUID) (db.BankConnection, error) {
+	if s.Bank == nil {
+		return db.BankConnection{}, errBankLinkingDisabled
+	}
 	var conn db.BankConnection
 	err := s.asUser(ctx, p, func(q *db.Queries, _ pgx.Tx) error {
 		if _, err := org.Access(ctx, q, p.UserID, orgID, org.PermLeases); err != nil {
@@ -575,6 +587,11 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 	conn, err := q.GetBankConnection(ctx, connID)
 	if err != nil || conn.Status != "linked" || conn.Provider == ProviderFile {
 		return res, err // a file account is fed by statement files only
+	}
+	if s.Bank == nil {
+		// No open-banking provider (BANK_PROVIDER=off): a connection linked
+		// under an earlier provider is left as it is and not marked synced.
+		return res, nil
 	}
 	since := s.now().AddDate(0, 0, -90)
 	if conn.LastSyncedAt != nil {
