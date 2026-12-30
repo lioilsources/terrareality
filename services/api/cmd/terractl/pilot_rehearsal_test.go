@@ -5,11 +5,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/terrareality/terrareality/services/api/internal/db"
 	"github.com/terrareality/terrareality/services/api/internal/leasing"
@@ -22,6 +26,10 @@ import (
 // and imported; a synthetic statement of the month is written, previewed and
 // imported, and read again adds nothing; a broken statement is refused with
 // the line; the leases nobody paid are cancelled as a wrong import.
+//
+// The commands run as a login role in terra_service, the way terractl runs
+// in the api container of a deployed stack (DATABASE_URL there is the
+// runtime role, not the schema owner): the setup is the owner's.
 func TestPilotRehearsalCLI(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -51,7 +59,12 @@ func TestPilotRehearsalCLI(t *testing.T) {
 	if err := q.AddMembership(ctx, db.AddMembershipParams{OrgID: o.ID, UserID: u.ID, Role: "owner"}); err != nil {
 		t.Fatal(err)
 	}
-	svc := &leasing.Service{Pool: pool, Log: slog.Default()}
+	operator := operatorPool(ctx, t, pool, url)
+	// Every command starts with this check; the runtime role must pass it without DDL.
+	if err := platformdb.Migrate(ctx, operator); err != nil {
+		t.Fatalf("schema check as the runtime role: %v", err)
+	}
+	svc := &leasing.Service{Pool: operator, Log: slog.Default()}
 	count := func(query string) int {
 		t.Helper()
 		var n int
@@ -89,7 +102,7 @@ func TestPilotRehearsalCLI(t *testing.T) {
 
 	// bank synth -> bank import --dry-run -> bank import -> the same file again
 	out.Reset()
-	if err := bankSynthCmd(ctx, pool, []string{"--org", name, "--encoding", "windows-1250", "--out", statement}, now, &out); err != nil {
+	if err := bankSynthCmd(ctx, operator, []string{"--org", name, "--encoding", "windows-1250", "--out", statement}, now, &out); err != nil {
 		t.Fatalf("bank synth: %v", err)
 	}
 	if !strings.Contains(out.String(), "transactions for the rent of "+today.Format("2006-01")) {
@@ -173,4 +186,34 @@ func TestPilotRehearsalCLI(t *testing.T) {
 	if err := cancelImports(ctx, svc, name, []string{"no-such-lease"}, "x", false, &out); err == nil {
 		t.Fatal("an unknown lease reference was accepted")
 	}
+}
+
+// operatorPool connects as a fresh login role that is only a member of
+// terra_service, like the api and worker of a deployed stack.
+func operatorPool(ctx context.Context, t *testing.T, owner *pgxpool.Pool, ownerURL string) *pgxpool.Pool {
+	t.Helper()
+	role := fmt.Sprintf("terra_op_test_%d", time.Now().UnixNano())
+	password := fmt.Sprintf("p%d", time.Now().UnixNano())
+	if _, err := owner.Exec(ctx, "CREATE ROLE "+pgx.Identifier{role}.Sanitize()+
+		" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE terra_service PASSWORD '"+password+"'"); err != nil {
+		t.Fatalf("create the runtime role: %v", err)
+	}
+	u, err := neturl.Parse(ownerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = neturl.UserPassword(role, password)
+	p, err := platformdb.Open(ctx, u.String())
+	if err != nil {
+		_, _ = owner.Exec(ctx, "DROP ROLE "+pgx.Identifier{role}.Sanitize())
+		t.Fatalf("connect as the runtime role: %v", err)
+	}
+	// Registered after the owner pool's cleanup, so it runs before it.
+	t.Cleanup(func() {
+		p.Close()
+		if _, err := owner.Exec(context.Background(), "DROP ROLE "+pgx.Identifier{role}.Sanitize()); err != nil {
+			t.Errorf("drop role %s: %v", role, err)
+		}
+	})
+	return p
 }
