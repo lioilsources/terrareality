@@ -7,6 +7,7 @@
 	import { field } from '#lib/applications.js';
 	import { matchLabel } from '#lib/leasing.js';
 	import Alert from '#lib/components/Alert.svelte';
+	import BankStatementForm from '#lib/components/BankStatementForm.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import LoadMore from '#lib/components/LoadMore.svelte';
@@ -14,13 +15,21 @@
 
 	let { data, form }: PageProps = $props();
 	const locale = getLocale();
+	// Errors and results of a statement form are shown inside it.
+	const statementFor = $derived(form && 'statementFor' in form ? form.statementFor : null);
+	const hasSynced = $derived(data.bank.connections.some((c) => c.provider !== 'file'));
 </script>
 
 <svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
 <div class="grid gap-6">
 	<Card title={m.bank_title()}>
-		<p class="mb-4 text-sm text-[var(--muted)]">{m.bank_lead()}</p>
-		{#if form?.error}<div class="mb-3"><Alert kind="error">{form.error}</Alert></div>{/if}
+		<p class="mb-4 text-sm text-[var(--muted)]">{m.bank_lead()} {m.bank_lead_file()}</p>
+		{#if form?.error && !statementFor}<div class="mb-3">
+				<Alert kind="error">{form.error}</Alert>
+			</div>{/if}
+		{#if form && 'accountAdded' in form}<div class="mb-3">
+				<Alert kind="success">{m.bank_account_added()}</Alert>
+			</div>{/if}
 		{#if form?.synced}<div class="mb-3">
 				<Alert kind="success"
 					>{m.bank_synced({
@@ -31,11 +40,23 @@
 				>
 			</div>{/if}
 		{#if data.bank.connections.length === 0}<p class="mb-3 text-sm">{m.bank_none()}</p>{/if}
-		<ul class="mb-4 grid gap-1 text-sm" data-testid="bank-connections">
+		<ul class="mb-4 grid gap-3 text-sm" data-testid="bank-connections">
 			{#each data.bank.connections as c (c.id)}
-				<li>
-					{c.iban || c.provider} · {c.status}
-					{#if c.last_synced_at}· {fmtDateTime(c.last_synced_at, locale)}{/if}
+				<li class="grid gap-2" data-testid="bank-connection">
+					<div>
+						{c.iban || c.provider} ·
+						{c.provider === 'file' ? m.bank_provider_file() : c.status}
+						{#if c.last_synced_at}· {fmtDateTime(c.last_synced_at, locale)}{/if}
+					</div>
+					{#if c.status === 'linked'}
+						<BankStatementForm
+							connection={c}
+							{locale}
+							open={statementFor === c.id}
+							error={statementFor === c.id && form?.error ? form.error : null}
+							result={statementFor === c.id && form && 'statement' in form ? form.statement : null}
+						/>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -44,7 +65,17 @@
 				<input name="institution_id" placeholder={m.bank_institution()} class={field} />
 				<Button type="submit" variant="secondary">{m.bank_connect()}</Button>
 			</form>
-			{#if data.bank.connections.length}
+			<form method="POST" action="?/account" use:enhance class="flex gap-2">
+				<input
+					name="iban"
+					required
+					placeholder={m.bank_account_iban()}
+					aria-label={m.bank_account_iban()}
+					class={field}
+				/>
+				<Button type="submit" variant="secondary">{m.bank_account_add()}</Button>
+			</form>
+			{#if hasSynced}
 				<form method="POST" action="?/sync" use:enhance>
 					<Button type="submit">{m.bank_sync()}</Button>
 				</form>

@@ -37,6 +37,7 @@ type Querier interface {
 	// ---------------------------------------------------------------------------
 	// Metrics.
 	BackofficeMetrics(ctx context.Context, currency string) (BackofficeMetricsRow, error)
+	BankTransactionByExternalID(ctx context.Context, arg BankTransactionByExternalIDParams) (BankTransaction, error)
 	BookingForReminder(ctx context.Context, id uuid.UUID) (BookingForReminderRow, error)
 	// One unread notification per conversation and recipient; new messages update it.
 	BumpMessageNotification(ctx context.Context, arg BumpMessageNotificationParams) (Notification, error)
@@ -96,6 +97,9 @@ type Querier interface {
 	// Bank.
 	CreateBankConnection(ctx context.Context, arg CreateBankConnectionParams) (BankConnection, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (CreateConversationRow, error)
+	// An account fed by statement files: linked at once. The same IBAN again
+	// returns the existing account.
+	CreateFileBankAccount(ctx context.Context, arg CreateFileBankAccountParams) (BankConnection, error)
 	CreateGDPRRequest(ctx context.Context, arg CreateGDPRRequestParams) (GdprRequest, error)
 	// M5: groups, applications, roommate profiles, Tenant Passport, viewings.
 	// ---------------------------------------------------------------------------
@@ -326,6 +330,7 @@ type Querier interface {
 	// needs zero: a paid share has ledger and event entries that must stay.
 	LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	LeaveGroup(ctx context.Context, arg LeaveGroupParams) (int64, error)
+	// Connections the periodic sync reads; file accounts have no provider behind them.
 	LinkedBankConnections(ctx context.Context) ([]BankConnection, error)
 	ListAdminBySlug(ctx context.Context, slug string) ([]ListAdminBySlugRow, error)
 	// Children of a unit (or regions when path is empty) with simplified outlines.
@@ -503,10 +508,15 @@ type Querier interface {
 	// Unpaid splits of the organization's lease with this variable symbol (the
 	// lease's own variable_symbol when set, else its code), oldest first.
 	OpenSplitsForSymbol(ctx context.Context, arg OpenSplitsForSymbolParams) ([]OpenSplitsForSymbolRow, error)
+	// System context (terractl): the organization's linked accounts with this IBAN.
+	OrgBankConnectionsByIBAN(ctx context.Context, arg OrgBankConnectionsByIBANParams) ([]BankConnection, error)
 	// System context (terractl): leases of an organization that are not cancelled
 	// and are paid with this variable symbol (their own symbol or their code).
 	OrgLeasesBySymbol(ctx context.Context, arg OrgLeasesBySymbolParams) ([]Lease, error)
 	OrgMessagingMembers(ctx context.Context, orgID uuid.UUID) ([]OrgMessagingMembersRow, error)
+	// System context (terractl bank synth): the open shares of a month's rent of
+	// the organization's running leases.
+	OrgRentSharesOfPeriod(ctx context.Context, arg OrgRentSharesOfPeriodParams) ([]OrgRentSharesOfPeriodRow, error)
 	// System context (terractl): organizations with this name, case-insensitive.
 	OrganizationsByName(ctx context.Context, name string) ([]Organization, error)
 	// Open splits of a lease due on a given date (workflow reminders, system context).
@@ -582,6 +592,7 @@ type Querier interface {
 	SetApplicationAI(ctx context.Context, arg SetApplicationAIParams) error
 	SetAttachmentStatus(ctx context.Context, arg SetAttachmentStatusParams) error
 	SetBankConnectionLinked(ctx context.Context, arg SetBankConnectionLinkedParams) error
+	SetBankImportMapping(ctx context.Context, arg SetBankImportMappingParams) error
 	SetConversationBlock(ctx context.Context, arg SetConversationBlockParams) error
 	SetInvoicePdfKey(ctx context.Context, arg SetInvoicePdfKeyParams) error
 	SetLeaseContractScan(ctx context.Context, arg SetLeaseContractScanParams) error

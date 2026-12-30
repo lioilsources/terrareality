@@ -17,6 +17,10 @@
 //	                                cancel wrongly imported leases without payments so they can be imported again
 //	terractl leases synth [--count 60] [--seed 1] [--cutover YYYY-MM-DD] [--out file]
 //	                                write a synthetic existing-leases CSV (invented tenants) for rehearsing an onboarding
+//	terractl bank import --org <org-id-or-name> --account <iban-or-connection-id> --csv <file> [--map field=Column,...] [--save-mapping] [--dry-run]
+//	                                import a bank statement file (CSV export of the account) and match its transactions
+//	terractl bank synth --org <org-id-or-name> [--month YYYY-MM] [--encoding utf-8|windows-1250] [--no-ids] [--out file]
+//	                                write a synthetic statement paying the organization's open rent (for rehearsing an onboarding)
 //	terractl rotate-secrets [--dry-run] [--batch n]
 //	                                re-encrypt sealed columns with the current APP_SECRET_KEY (docs/runbooks/key-rotation.md)
 //	terractl demo seed --photos <dir> [--org "TerraReality – ukázka"] [--count 15]
@@ -80,6 +84,8 @@ func run(args []string) error {
 		return onboardOwners(ctx, cfg, pool, args[1:], os.Stdout)
 	case len(args) >= 1 && args[0] == "leases":
 		return leasesCmd(ctx, pool, args[1:], os.Stdout)
+	case len(args) >= 1 && args[0] == "bank":
+		return bankCmd(ctx, pool, args[1:], os.Stdout)
 	case len(args) >= 1 && args[0] == "demo":
 		return demoCmd(ctx, cfg, pool, args[1:], os.Stdout)
 	case len(args) >= 1 && args[0] == "rotate-secrets":
@@ -165,7 +171,7 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases cancel-import --org <org> (--lease <ref>[,...] | --all) --reason <text> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
+	return errors.New("usage: terractl staff grant|revoke <email> | seed-dev | ruian import <file> | admin import <file> | seed-search <n> | reindex | import-ruian --region praha [...] | onboard-owner [...] | leases import --org <org> --csv <file> [--dry-run] | leases cancel-import --org <org> (--lease <ref>[,...] | --all) --reason <text> [--dry-run] | leases synth [--count n] [--seed n] [--out file] | bank import --org <org> --account <iban-or-id> --csv <file> [--dry-run] | bank synth --org <org> [--out file] | rotate-secrets [--dry-run] [--batch n] | demo seed --photos <dir> [--org o] [--count n] | demo list | demo remove")
 }
 
 func seedUser(ctx context.Context, pool *pgxpool.Pool, email, name string, staff bool) error {

@@ -164,6 +164,7 @@ Class | Method | HTTP request | Description
 *CatalogApi* | [**updateMedia**](doc//CatalogApi.md#updatemedia) | **PATCH** /v1/orgs/{orgId}/media/{mediaId} | Change order and caption
 *JurisdictionsApi* | [**getJurisdiction**](doc//JurisdictionsApi.md#getjurisdiction) | **GET** /v1/jurisdictions/{code} | One jurisdiction
 *JurisdictionsApi* | [**listJurisdictions**](doc//JurisdictionsApi.md#listjurisdictions) | **GET** /v1/jurisdictions | Active jurisdictions and their rules
+*LeasingApi* | [**addBankAccount**](doc//LeasingApi.md#addbankaccount) | **POST** /v1/orgs/{orgId}/bank/accounts | Add the landlord's account by its IBAN for statement files (no open banking)
 *LeasingApi* | [**cancelLeaseImport**](doc//LeasingApi.md#cancelleaseimport) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/cancel-import | Cancel a wrongly imported lease without payments (to import it again with the right data)
 *LeasingApi* | [**completeContractScanUpload**](doc//LeasingApi.md#completecontractscanupload) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/contract-scan/complete | Check the uploaded scan and attach it as the lease's contract scan
 *LeasingApi* | [**confirmLeaseSettlement**](doc//LeasingApi.md#confirmleasesettlement) | **POST** /v1/leases/{leaseId}/settlement | Confirm the deposit settlement after the lease ended (all parties settle the lease)
@@ -177,6 +178,7 @@ Class | Method | HTTP request | Description
 *LeasingApi* | [**getLeaseLedger**](doc//LeasingApi.md#getleaseledger) | **GET** /v1/leases/{leaseId}/ledger | Double-entry ledger of the lease (JSON, or CSV with format=csv)
 *LeasingApi* | [**getShareQR**](doc//LeasingApi.md#getshareqr) | **GET** /v1/obligation-shares/{shareId}/qr | QR payment (QR Platba / SPAYD) of one open share as a PNG image
 *LeasingApi* | [**giveLeaseNotice**](doc//LeasingApi.md#giveleasenotice) | **POST** /v1/leases/{leaseId}/notice | Give notice; the lease ends after the notice period
+*LeasingApi* | [**importBankStatement**](doc//LeasingApi.md#importbankstatement) | **POST** /v1/orgs/{orgId}/bank/connections/{connectionId}/statements | Import a bank statement file (CSV export of the account) and match its transactions
 *LeasingApi* | [**importLease**](doc//LeasingApi.md#importlease) | **POST** /v1/orgs/{orgId}/leases/import | Import an existing lease signed on paper (no signing round; payments tracked from the cutover)
 *LeasingApi* | [**inviteLeaseParty**](doc//LeasingApi.md#inviteleaseparty) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite | Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
 *LeasingApi* | [**listLeaseObligations**](doc//LeasingApi.md#listleaseobligations) | **GET** /v1/leases/{leaseId}/obligations | Payment schedule split between parties, with QR payments (SPAYD) for open shares
@@ -277,6 +279,7 @@ Class | Method | HTTP request | Description
 
 ## Documentation For Models
 
+ - [AddBankAccountRequest](doc//AddBankAccountRequest.md)
  - [AddressSuggestion](doc//AddressSuggestion.md)
  - [AdminUser](doc//AdminUser.md)
  - [AdminUserDetail](doc//AdminUserDetail.md)
@@ -311,6 +314,11 @@ Class | Method | HTTP request | Description
  - [BankConnection](doc//BankConnection.md)
  - [BankLink](doc//BankLink.md)
  - [BankOverview](doc//BankOverview.md)
+ - [BankStatementError](doc//BankStatementError.md)
+ - [BankStatementInput](doc//BankStatementInput.md)
+ - [BankStatementMapping](doc//BankStatementMapping.md)
+ - [BankStatementResult](doc//BankStatementResult.md)
+ - [BankStatementRow](doc//BankStatementRow.md)
  - [BankTransaction](doc//BankTransaction.md)
  - [BookViewingRequest](doc//BookViewingRequest.md)
  - [CancelLeaseImportRequest](doc//CancelLeaseImportRequest.md)

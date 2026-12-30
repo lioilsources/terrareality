@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **currency** | **String** |  | 
 **variableSymbol** | **String** |  | 
 **specificSymbol** | **String** |  | 
+**constantSymbol** | **String** |  | [optional] 
 **counterpartyName** | **String** |  | 
 **remittance** | **String** |  | 
 **matchStatus** | **String** |  | 
