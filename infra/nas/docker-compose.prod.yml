@@ -1,0 +1,150 @@
+# Profile `prod` on JODA (2 cores, 16 GB), on top of docker-compose.yml. In .env.prod:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml:docker-compose.prod.yml
+# (scripts/joda.sh refuses to deploy prod without this file). What a stack with real users gets
+# and qa does not: Temporal on PostgreSQL (reminders and lease lifecycles survive a restart),
+# ClamAV for uploads, a bigger database, HSTS, and its own small network range (Docker's default
+# address pools on JODA are used up). Limits: README.md "Memory".
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+# Added to api and worker (x-api-env of docker-compose.yml stays as it is).
+x-prod-env: &prod-env
+  CLAMAV_ADDR: clamav:3310
+  HSTS: "true"
+
+services:
+  db:
+    environment:
+      # Read by initdb/11-temporal-password.sh on an empty data directory.
+      TEMPORAL_DB_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD}
+    # Hosts the Temporal databases too (temporal, temporal_visibility).
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB",
+              "-c", "work_mem=8MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=120"]
+    volumes:
+      # Role and databases of Temporal, created on an empty data directory (README: existing volume).
+      - ../hetzner/db/initdb/10-temporal.sql:/docker-entrypoint-initdb.d/10-temporal.sql:ro
+      - ../hetzner/db/initdb/11-temporal-password.sh:/docker-entrypoint-initdb.d/11-temporal-password.sh:ro
+    mem_limit: 1024m
+
+  api:
+    environment: *prod-env
+
+  worker:
+    environment: *prod-env
+
+  backup:
+    environment:
+      # Lease lifecycles are timers in Temporal: its databases are dumped with terra.
+      BACKUP_DATABASES: terra temporal temporal_visibility
+    mem_limit: 256m
+
+  clamav:
+    # Upload scanning (CLAMAV_ADDR): lease scans, photos, attachments. The api fails closed, so
+    # uploads are refused while clamd loads its signatures after a start (minutes on this box).
+    # ConcurrentDatabaseReload no: a signature update reloads in place instead of holding two
+    # copies in memory (scans wait meanwhile), which is what keeps clamd inside the limit.
+    image: clamav/clamav:1.4.6
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        grep -q '^ConcurrentDatabaseReload' /etc/clamav/clamd.conf \
+          || echo 'ConcurrentDatabaseReload no' >> /etc/clamav/clamd.conf
+        exec /init
+    volumes: [clamav_db:/var/lib/clamav]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 15m
+    cpus: 1
+    mem_limit: 2048m
+    logging: *logging
+    restart: unless-stopped
+
+  # --- Temporal on PostgreSQL (the stack's db, databases temporal + temporal_visibility) ---
+  temporal-schema:
+    # One-shot: creates/updates the Temporal schema. Idempotent.
+    image: ${TEMPORAL_ADMIN_TOOLS_IMAGE:-temporalio/admin-tools:1.28.1-tctl-1.18.4-cli-1.4.1}
+    environment:
+      SQL_PLUGIN: postgres12
+      SQL_HOST: db
+      SQL_PORT: "5432"
+      SQL_USER: temporal
+      SQL_PASSWORD: ${TEMPORAL_DB_PASSWORD}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        base=/etc/temporal/schema/postgresql/v12
+        temporal-sql-tool --db temporal setup-schema -v 0.0 2>/dev/null || true
+        temporal-sql-tool --db temporal update-schema -d $$base/temporal/versioned
+        temporal-sql-tool --db temporal_visibility setup-schema -v 0.0 2>/dev/null || true
+        temporal-sql-tool --db temporal_visibility update-schema -d $$base/visibility/versioned
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 256m
+    logging: *logging
+    restart: "no"
+
+  temporal:
+    # Replaces the dev server of docker-compose.yml (SQLite, throwaway state).
+    image: ${TEMPORAL_SERVER_IMAGE:-temporalio/server:1.28.1}
+    user: !reset null
+    command: !reset null
+    volumes: !reset []
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: db
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD}
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      SKIP_DB_CREATE: "true"
+      SKIP_SCHEMA_SETUP: "true"
+      BIND_ON_IP: 0.0.0.0
+      # Same Docker network as the database: no TLS, as for the api.
+      SQL_TLS_ENABLED: "false"
+      # One small box: keep the server's connection pools well under max_connections.
+      SQL_MAX_CONNS: "10"
+      SQL_MAX_IDLE_CONNS: "5"
+      SQL_VIS_MAX_CONNS: "5"
+      SQL_VIS_MAX_IDLE_CONNS: "2"
+    healthcheck:
+      # Frontend gRPC port accepts connections (bash /dev/tcp; nc as fallback).
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/7233' 2>/dev/null || nc -z 127.0.0.1 7233"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    depends_on:
+      temporal-schema: { condition: service_completed_successfully }
+    mem_limit: 768m
+
+  temporal-namespace:
+    # One-shot: registers the "default" namespace (7 days retention) if missing.
+    image: ${TEMPORAL_ADMIN_TOOLS_IMAGE:-temporalio/admin-tools:1.28.1-tctl-1.18.4-cli-1.4.1}
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for i in $$(seq 1 90); do temporal operator cluster health >/dev/null 2>&1 && break; sleep 2; done
+        temporal operator namespace describe --namespace default >/dev/null 2>&1 \
+          || temporal operator namespace create --namespace default --retention 168h
+    depends_on: [temporal]
+    mem_limit: 256m
+    logging: *logging
+    restart: "no"
+
+networks:
+  default:
+    ipam:
+      config:
+        # A new network needs its own small range on JODA (README "Network").
+        - subnet: ${TERRA_SUBNET:?set TERRA_SUBNET (a free /24 for this stack's network, README "Network")}
+
+volumes:
+  clamav_db:
