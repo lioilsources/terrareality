@@ -66,6 +66,14 @@ var (
 	Encrypt       = kit.Encrypt
 )
 
+// Mail: the mark of an SMTP failure worth another attempt, and the masks
+// that hide a recipient in logs.
+var (
+	ErrMailTemporary = kit.ErrMailTemporary
+	MaskEmail        = kit.MaskEmail
+	MaskPhone        = kit.MaskPhone
+)
+
 //go:embed messages/*.json
 var messageFS embed.FS
 

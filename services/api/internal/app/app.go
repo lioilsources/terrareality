@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -113,15 +115,11 @@ func Build(cfg config.Config, log *slog.Logger) (Deps, error) {
 
 	var email notify.Sender = notify.Log{L: log}
 	if cfg.SMTPAddr != "" {
-		var a smtp.Auth
-		if cfg.SMTPUsername != "" {
-			host, _, err := net.SplitHostPort(cfg.SMTPAddr)
-			if err != nil {
-				return d, fmt.Errorf("SMTP_ADDR: %w", err)
-			}
-			a = smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, host)
+		m, err := Mailer(cfg)
+		if err != nil {
+			return d, err
 		}
-		email = &notify.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, Auth: a, IDDomain: "terrareality"}
+		email = m
 	}
 	var sms notify.Sender = notify.Log{L: log}
 	if cfg.SMSProvider == "mock" {
@@ -220,6 +218,41 @@ func ISIR(cfg config.Config) isir.Checker {
 		return isir.NewClient(cfg.ISIRURL)
 	}
 	return isir.Mock{}
+}
+
+// Mailer builds the SMTP sender from SMTP_ADDR. Outside dev and test the
+// relay must encrypt: SMTPS on port 465, STARTTLS elsewhere, and a relay that
+// offers neither fails the delivery instead of taking the mail in clear text
+// (Mailpit in dev and in the e2e run has no TLS). Message-ID carries the
+// sending domain of MAIL_FROM. One attempt per Send: the outbox job retries.
+func Mailer(cfg config.Config) (*notify.SMTP, error) {
+	host, port, err := net.SplitHostPort(cfg.SMTPAddr)
+	if err != nil {
+		return nil, fmt.Errorf("SMTP_ADDR: %w", err)
+	}
+	m := &notify.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, IDDomain: mailDomain(cfg.MailFrom)}
+	if cfg.SMTPUsername != "" {
+		m.Auth = smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, host)
+	}
+	if cfg.Env != "dev" && cfg.Env != "test" {
+		if port == "465" {
+			m.ImplicitTLS = true
+		} else {
+			m.RequireTLS = true
+		}
+	}
+	return m, nil
+}
+
+// mailDomain returns the domain of a From value ("Name <user@domain>" or a
+// bare address); "terrareality" when it has none.
+func mailDomain(from string) string {
+	if a, err := mail.ParseAddress(from); err == nil {
+		if at := strings.LastIndex(a.Address, "@"); at >= 0 && at < len(a.Address)-1 {
+			return a.Address[at+1:]
+		}
+	}
+	return "terrareality"
 }
 
 // Leasing builds the lease service; mockBank is non-nil when the mock bank is
