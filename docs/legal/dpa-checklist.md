@@ -6,7 +6,9 @@ recipients table in the privacy policy (`packages/attributes/legal/{cs,en}/priva
 
 | Partner | Our role / their role | Document to obtain | Transfer outside EEA | Status |
 | --- | --- | --- | --- | --- |
-| Hetzner Online GmbH (hosting, object storage, backups) | controller / processor | Hetzner DPA (Art. 28, signed in Hetzner console) | no (DE/FI) | open |
+| Hosting, object storage, backups: the operator's own server in the Czech Republic (pilot) | operator itself | none (no processor); a second copy of backups stays on the operator's own machines | no | n/a |
+| Cloudflare, Inc. (tunnel in front of the server, TLS termination) | controller / processor (confirm, Q-GDPR-11) | Cloudflare DPA + transfer tool (adequacy decision for certified US companies or SCC) | yes (US), to confirm | open |
+| Hetzner Online GmbH (only if the service moves to the Hetzner layout of ADR 0012) | controller / processor | Hetzner DPA (Art. 28, signed in Hetzner console) | no (DE/FI) | not used in the pilot |
 | Bankovní identita, a.s. (BankID: identity, signing) | controller / processor or separate controller | BankID service agreement + DPA; confirm role | no | open |
 | GoCardless Bank Account Data (AIS, landlord transactions) | controller / processor | GoCardless DPA + end-user agreement for AIS consent | check UK (adequacy) | open |
 | Stripe Payments Europe (card payments, invoices) | separate controllers + processor for billing data | Stripe DPA (part of Stripe Services Agreement), SCC for US sub-processors | yes (US, SCC/DPF) | open |
