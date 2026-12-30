@@ -1,6 +1,10 @@
-# osv-scanner reads this file for services/api/go.mod (CI job "security").
-# Every entry needs a reason and is re-checked when the module is bumped.
+# Exceptions for the osv-scanner step of the `security` CI job (this file sits next to go.mod).
+# Every entry has an expiry date: the step fails again after it until the entry is renewed or removed.
 
+# OTLP retry budget bypass. The fix is in the exporters (otlptracehttp, otlptracegrpc 1.48.0, which
+# go.mod requires); the advisory also lists their parent module otlptrace with no fixed version,
+# so its latest release 1.48.0 is still reported. Remove once the advisory names a fixed version.
 [[IgnoredVulns]]
-id = "GO-2026-5932"
-reason = "golang.org/x/crypto/openpgp is deprecated and has no fixed version; nothing in services/api imports it (govulncheck reports it as not called)."
+id = "GHSA-fjhj-hvgg-j937"
+ignoreUntil = 2027-01-31
+reason = "fixed in otlptracehttp 1.48.0 (in use); the advisory has no fixed version for the parent module otlptrace"
