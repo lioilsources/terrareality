@@ -1,4 +1,4 @@
-# Stav projektu (2026-10-16)
+# Stav projektu (2026-12-18)
 
 Plán a acceptance kritéria: `docs/02-plan.md`. Tento soubor říká, kde jsme a kde začít.
 
@@ -10,7 +10,11 @@ Plán a acceptance kritéria: `docs/02-plan.md`. Tento soubor říká, kde jsme 
 | **M7 Promo, billing, Revolut, backoffice** | **hotovo, v `main`**                               | merge `5eabb2e` (PR #8)                                  |
 | **M8 Flutter v0, produkce, launch**        | **hotovo, v `main`**; launch čeká na externí kroky | merge `2b4c69a` (PR #9)                                  |
 | **M8b Hardening a opravy z review**        | hotovo                                             | main (PR #10)                                            |
-| **M9 Existující nájmy**                    | hotovo, větev `m9-existing-leases`                 | PR čeká                                                  |
+| **M9 Existující nájmy**                    | hotovo, v `main`                                   | merge `761e103` (PR #32)                                 |
+| Docker na JODĚ, profily `qa` a `prod`      | hotovo, v `main`                                   | PR #44–#47                                               |
+| K1 platform kit (`ol1n_platform_kit`)      | hotovo, v `main`                                   | PR #57–#60                                               |
+| Mobil: release pipeline                    | hotovo, v `main`, tag `v0.1.0`                     | PR #61                                                   |
+| **Pilot „jeden správce, existující nájmy“** | hotovo v řadě PR (slučovat v pořadí)               | PR #69–#75, #77–#79; právní podklad PR #76               |
 
 U M6 i M6b prošly `make test`, `make lint`, `make gen-check` a `make e2e` lokálně i v CI.
 U M7 prošly `make test`, `make lint`, `make gen-check` a `make e2e` (18/18) lokálně i v CI.
@@ -94,8 +98,35 @@ mimo platformu (`origin = imported`, migrace 00016).
 - Web: „Přidat existující nájem“, panel převzaté smlouvy, pozvánky; `terractl leases import --org --csv [--dry-run]`
   (vzor `docs/examples/existing-leases.csv`, runbook `docs/runbooks/seed-praha.md` 3b).
 - Právní otázka Q-LEASE-5 (údaje nájemníků bez účtu). Známé limity: vypořádání kauce vyžaduje potvrzení
-  nájemníků s účtem; pozvánka jen česky; cutover/VS nejdou po importu upravit.
+  nájemníků s účtem. Pozvánku jen česky a neopravitelný cutover/VS řeší pilotní přírůstky (#73, #71).
 - Testy: `make test` (Go, web 70/70), `make lint`, e2e 32/32 lokálně. Opraven DST-citlivý `TestPromoCheckoutAndInvoice`.
+
+## Pilot „jeden správce, existující nájmy“ (2026-12-18)
+
+Jeden správce převede běžící papírové nájmy a vede v platformě předpisy, platby z výpisu, upomínky a
+rent roll. Bez tržiště, AI, Bank iD a plateb přes platformu. Postup a výběr z launch checklistu:
+`docs/runbooks/pilot-portfolio.md`.
+
+- **Syntetické portfolio a zkouška** (#70): `terractl leases synth`, test `TestPilotRehearsal` projde
+  import nanečisto i naostro, předpisy, platby všemi způsoby (správný VS, bez SS, špatný nebo chybějící VS,
+  částečná platba, přeplatek), upomínky, rent roll a exporty.
+- **Oprava chybného importu** (#71): převzatý nájem bez spárované platby jde zrušit s důvodem v auditu
+  (`cancel-import` v API, na stránce nájmu i v `terractl`) a naimportovat znovu se stejným VS.
+- **M10 import bankovního výpisu ze souboru** (#72): CSV s mapováním sloupců uloženým u účtu, UTF-8 i
+  windows-1250, deduplikace, stejná cesta párování jako u banky přes API; formulář „Nahrát výpis“,
+  `terractl bank import` a `bank synth`. Migrace 00017.
+- **Jazyk zpráv nájemníkům** (#73): pozvánka česky nebo anglicky podle volby při pozvání, nájmu nebo
+  organizace. Migrace 00018.
+- **Rizikové skóre za přepínačem** (#74): flag `portfolio.risk`, mimo vývoj vypnutý; vypnuto znamená
+  bez výpočtu, uložení i zobrazení.
+- **Výpadek Sparku** (#75): `TestLLMOutage` dokazuje, že pilotní cesta model nevolá.
+- **`infra/nas` pro 16 GB** (#77): profil `prod` má Temporal na PostgreSQL, ClamAV, větší databázi,
+  zálohu i databází Temporalu a vlastní rozsah sítě; limity qa 3 200 MiB, prod 6 272 MiB.
+- **Podklad pro právníka** (#76): `docs/legal/pilot-brief.md` s návrhy odpovědí a šablonou zpracovatelské
+  smlouvy; nic z toho právník neschválil.
+
+Co pilot ještě nemá: SMS bránu (ověření telefonu je vypnuté), kopii záloh mimo JODU, RÚIAN mimo region
+Praha. Profil `prod` je připravený, nasazený není (první nasazení dělá vlastník).
 
 ## Beta na NAS (JODA) – 2026-10-16
 
@@ -106,6 +137,8 @@ mimo platformu (`origin = imported`, migrace 00016).
   (14 dní); kopie mimo NAS zatím chybí. E-maily přes Resend (doména `terra.ol1n.com`).
 - Adresy RÚIAN pro region Praha (oficiální export), hranice celé ČR (`scripts/ruian-boundaries.sh`: kraje, obce,
   obvody, katastrální území). Další města přidat do `internal/ruian/region.go` nebo udělat region pro celou ČR.
+- Stav 18. 12.: JODA má 16 GB RAM. Stack `terra-staging` je profil `qa` (`make deploy PROFILE=qa`); Docker běží
+  jen na JODĚ, vývojové závislosti jako `terra-dev` (`make up`, databáze na portu z `DEPS_DB_PORT`).
 - Ukázkové inzeráty: příznak `is_demo` (migrace 00015), fotky od Directora (Spark, 18. 10.), pak `terractl demo seed`.
 
 ## Otevřené body
@@ -118,7 +151,9 @@ mimo platformu (`origin = imported`, migrace 00016).
   - Q-STR-1/2 krátkodobé pobyty;
   - **Q-AI-1** přenos do cloudového LLM;
   - **Q-LEGAL-1..4**, **Q-GDPR-6** koncepty právních textů, DSA, nový souhlas při změně verze, cookie lišta, DPO;
-  - **Q-BILL-1..3** daňový doklad § 29 vs. zjednodušený, reverse charge/OSS pro EU kupce, souhlas s e-fakturou.
+  - **Q-BILL-1..3** daňový doklad § 29 vs. zjednodušený, reverse charge/OSS pro EU kupce, souhlas s e-fakturou;
+  - **Q-LEASE-5**, **Q-GDPR-7..11** pilot: role správce nemovitostí, třetí osoby v bankovních datech, skeny smluv,
+    výmaz a hosting (PR #76).
 - **Produktové** (`docs/open-questions.md`):
   - OQ-19 Bank iD SIGN;
   - OQ-20 poměrná část nájmu;
@@ -131,12 +166,25 @@ mimo platformu (`origin = imported`, migrace 00016).
   - OQ-27 stav platby Revolut (webhook vs. párování z banky);
   - OQ-28 úklid nezaplacených objednávek;
   - OQ-29 jazyk faktur;
-  - OQ-30 dobropisy a refundace.
+  - OQ-30 dobropisy a refundace;
+  - OQ-31..38 z pilotu: přeplatky, platby před dnem převzetí, životní cyklus nájmu po obnově, prostředí pilotní
+    produkce, formáty výpisů, operátor v auditu, kopie záloh mimo JODU, fronta pro úlohy modelu.
 - **Technické:**
+  - CI na `main` je od 1. 12. červené: `mobile` (`flutter analyze` po novém stable Flutteru) a `security`
+    (govulncheck, `npm audit`). Opravu Go drží PR #51.
   - XLSX export používá novou závislost `github.com/xuri/excelize/v2`.
   - Dev data: smlouvy z dřívějších E2E běhů v dev DB se lokalizují až při přepočtu.
   - M7: stav Revolut odkazu se nesynchronizuje (zůstává `created`); selhané vytvoření Stripe session nechá objednávku `pending`; `listing_title` u objednávky je vždy česky.
   - M7: AI mock navrhuje nový atribut `sauna`, když text inzerátu obsahuje slovo „sauna“ (pro testy fronty návrhů).
+
+## Kde pokračovat (pilot)
+
+1. Zezelenat CI na `main` (PR #51, `npm audit`, `flutter analyze`) a sloučit řadu pilotních PR v pořadí.
+2. Nasadit `qa` a zopakovat zkoušku na syntetických datech (`docs/runbooks/pilot-portfolio.md` §6).
+3. První nasazení profilu `prod` (ruční krok vlastníka, `infra/nas/README.md`), zkouška obnovy ze zálohy,
+   kopie záloh mimo JODU.
+4. Právník: `docs/legal/pilot-brief.md`, zpracovatelská smlouva se správcem před prvním importem skutečných dat.
+5. Zbývá z pilotního plánu: SMS brána, RÚIAN pro města správce mimo region Praha.
 
 ## Kde pokračovat (launch)
 
@@ -146,7 +194,7 @@ mimo platformu (`origin = imported`, migrace 00016).
 3. Projít `docs/runbooks/launch.md`, většina položek je mimo kód: účty Hetzner a registr, DNS, produkční secrets (nově oddělené `.env` pro app a db VM, klíče záloh v samostatném projektu, `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256`), WireGuard peer od provozovatele Sparku, revize právních textů a DPA (Q-LEGAL-1..5, Q-LEASE-4), penetrační test, TestFlight a Play track, po nasazení `make smoke` a test obnovy na produkci.
 4. Testování se živými lidmi: `docs/04-user-testing.md` (T0 příprava: staging, analytika PostHog, tlačítko zpětné vazby, registrace jen na pozvánku – zatím neimplementováno).
 5. Reálné FCM čeká na OQ-14.
-6. Ukázkové inzeráty pro uzavřenou betu (větev `beta-demo`): `terractl demo seed|list|remove`, viz `docs/runbooks/seed-praha.md` (3a); před pozváním hledajících je odstranit (`terractl demo remove`).
+6. Ukázkové inzeráty pro uzavřenou betu (v `main` od PR #30): `terractl demo seed|list|remove`, viz `docs/runbooks/seed-praha.md` (3a); před pozváním hledajících je odstranit (`terractl demo remove`).
 
 E2E `applications.e2e.ts` (skupinový chat přes Centrifugo) občas spadne na časování a při opakování projde.
 

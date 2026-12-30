@@ -82,7 +82,8 @@ follows until decided otherwise.
   let the landlord override per lease.
 - **OQ-21 Open banking provider.** GoCardless Bank Account Data is implemented; confirm the provider is
   still onboarding new customers in CZ (alternatives: Salt Edge, Finbricks) and that the landlord's
-  consent flow fits our terms. The mock bank serves dev and E2E.
+  consent flow fits our terms. The mock bank serves dev and E2E. The pilot does not wait for this: it
+  reads statements from files (M10).
 - **OQ-22 Variable symbol per lease.** One code per lease plus the party's position as the specific
   symbol. Some Czech banks do not pass the specific symbol through PSD2; such payments become
   suggestions.
@@ -100,7 +101,8 @@ follows until decided otherwise.
   notice. Statutory late interest (nařízení vlády 351/2013 Sb.) or a contractual penalty would need a
   clause in the templates and a computed ledger item. Wanted for v1?
 - **OQ-25 Risk weights and bands.** Default weights and the 25/50 band thresholds are a first guess.
-  Calibrate them with the pilot owners' real payment histories before showing scores widely.
+  Calibrate them with the pilot owners' real payment histories before showing scores widely. The score
+  is behind the flag `portfolio.risk`, off outside dev: switching it on is this decision (and Q-RISK-1).
 - **OQ-26 Market factor quality.** The median rent compares a lease with all listings in the
   municipality regardless of size. Use rent per m² once units carry floor areas consistently?
 
@@ -119,3 +121,31 @@ follows until decided otherwise.
 - **OQ-30 Refunds and credit notes.** Refunds and opravný daňový doklad (§ 42 ZDPH) are not implemented.
   Proposal: phase 2, issued manually from the backoffice (refund in Stripe, credit note in the same
   numbering series, promotion ended).
+
+## Pilot: one property manager with existing leases (M9, M10)
+
+- **OQ-31 Overpayments.** Confirming a payment higher than the share books only the share; the rest is
+  neither booked nor shown (a tenant paying two months at once). Proposal: keep the unassigned remainder
+  on the transaction and offer the next open share of the same lease.
+- **OQ-32 Payments booked before the cutover.** Matching does not look at `cutover_on`: a payment for the
+  month before the takeover that appears in the first statement is matched to the first tracked month.
+  Proposal: such payments become suggestions only; until then the first statement starts at the cutover.
+- **OQ-33 Lease lifecycle after Temporal loses its state.** The lifecycle (reminders, extending the
+  schedule, ending the lease) is started once, when the lease is signed or imported. Nothing starts it
+  again after a restore of the application database alone, or on qa after its SQLite file is gone.
+  Proposal: a reconcile job that starts the missing workflow of every running lease; the prod profile
+  on the NAS backs the Temporal databases up meanwhile.
+- **OQ-34 Environment of the pilot production.** `APP_ENV=prod` refuses the mock Stripe, Revolut and bank
+  providers, so the NAS profile `prod` runs as `staging`: HSTS is set explicitly, unsafe dev values are
+  only warned about, and `BANK_PROVIDER=mock` leaves a "link a bank" button that links nothing real.
+  Proposal: `BANK_PROVIDER=off` (statement files only) and prod checks that follow the enabled features.
+- **OQ-35 Statement formats.** The import reads CSV exports with a header and a column mapping saved per
+  account. Which banks does the pilot manager use, and is CSV enough (ABO/GPC, CAMT.053)? Proposal: get
+  the header of a real export from the manager before the pilot and add formats on demand.
+- **OQ-36 Operator in the audit.** `terractl leases import`, `cancel-import` and `bank import` record the
+  source `terractl` and no user. Proposal: a required `--as <staff e-mail>` stored with the event.
+- **OQ-37 Second copy of backups and media.** On the NAS the daily dumps and the media bucket sit on the
+  same pool as the database. Where does the off-box copy go, and how often?
+- **OQ-38 Queue of the LLM jobs.** Jobs that call the model share the default queue with e-mails and
+  lease jobs. With the AI flags off (the pilot) none is created. Proposal: their own queue with a few
+  workers before AI is switched on in production.
