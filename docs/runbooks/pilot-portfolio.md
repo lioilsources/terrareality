@@ -1,0 +1,173 @@
+# Runbook: pilot „jeden správce, existující nájmy“
+
+Pilot má jediný cíl: jeden správce nemovitostí převede své běžící papírové nájmy do TerraReality a
+měsíc co měsíc v ní vede předpisy, páruje platby z bankovního výpisu, posílá upomínky a exportuje
+rent roll. Do pilotu nepatří tržiště a propagace, AI návrhy, Bank iD, platby přes platformu ani
+mobilní aplikace v obchodech.
+
+Běží na JODĚ v profilu `prod` (`infra/nas/README.md`). Skutečná data smí dovnitř až po bodech z §1.
+Příkazy `terractl` se na nasazeném stacku pouštějí v kontejneru `api`:
+
+    scripts/joda.sh compose prod exec -T api /app/terractl <příkaz>
+
+Soubor z Macu se předá na standardní vstup (`--csv /dev/stdin < soubor.csv`); obraz nemá shell.
+
+## 1. Než vstoupí skutečná data
+
+Výběr z `launch.md`: jen to, co tento pilot potřebuje. Číslo v závorce je sekce `launch.md`.
+
+### Musí být
+
+- [ ] **Vývojové hodnoty jsou přepsané** (§2): vlastní `APP_SECRET_KEY`, hesla databáze, klíče
+      imgproxy a S3; `MOCK_IDP` vypnuté. Profil `prod` na JODĚ běží s `APP_ENV=staging`
+      (`APP_ENV=prod` vyžaduje ostrý Stripe, Revolut a banku), nebezpečné hodnoty proto api jen
+      ohlásí jako varování v logu: po prvním startu log zkontroluj.
+- [ ] **Zkouška obnovy** (§3): `pg_restore` poslední zálohy do `terra_restore` podle
+      `infra/nas/README.md` „Backups“, se změřeným časem. `make restore-test` zkouší pgBackRest
+      hostované varianty, ne zálohy na JODĚ.
+- [ ] **Kontakt pro incidenty** (§4): kdo je na telefonu a jak se správce ozve, zapsané v
+      `incident.md`.
+- [ ] **HTTPS a HSTS** (§5): všech pět hostů odpovídá přes https (TLS končí na Cloudflare), api
+      posílá `Strict-Transport-Security` (`docker-compose.prod.yml` to zapíná).
+- [ ] **Role `terra_api`** (§5): api a worker se nepřipojují jako vlastník databáze
+      (`select usename from pg_stat_activity`).
+- [ ] **Právní texty** (§6): revize právníkem (Q-LEGAL-1), podpis verzí (Q-LEGAL-5),
+      `TERMS_VERSION` a `PRIVACY_VERSION` odpovídají textům. Pozvaný nájemník i správce je při
+      registraci přijímají.
+- [ ] **Zpracovatelská smlouva se správcem** (§6, Q-LEASE-5 a Q-GDPR-7): podepsaná před prvním
+      importem. Podklad a šablona: `docs/legal/pilot-brief.md` (návrh, právník ho neschválil).
+- [ ] **Poskytovatel e-mailu a jeho DPA** (§6): bez `SMTP_ADDR` se e-maily jen logují a nikdo se
+      nepřihlásí (přihlášení je odkazem z e-mailu).
+- [ ] **Pracovníci provozovatele mají MFA** (§7): `STAFF_REQUIRE_MFA` je mimo vývoj zapnuté.
+- [ ] **AI je vypnutá** (§9): `LLM_BASE_URL=` prázdné nebo
+      `FEATURE_FLAGS=-ai.attributes,-ai.text,-ai.vision,-ai.moderation,-ai.applications`;
+      `ai.cloud_fallback` zůstává vypnutý.
+- [ ] **Komunikace v den spuštění** (§10): kdo píše správci a kam se hlásí problém.
+
+### Jinak než v `launch.md`
+
+- **Druhá kopie záloh** (§1, §3): zálohy i média leží na stejném disku jako databáze. Kopie mimo
+  JODU zatím neexistuje (čeká na rozhodnutí o úložišti).
+- **DNS** (§1): pět CNAME na Cloudflare Tunnel místo záznamů A/AAAA.
+- **Tajemství** (§2): jen `infra/nas/.env.prod` (chmod 600) s podmnožinou proměnných z
+  `.env.example`; Stripe, FCM, Alertmanager a pgBackRest se netýkají.
+- **Antivirus** (§5): `prod` má ClamAV (`docker-compose.prod.yml`). Po startu trvá minuty, než
+  načte signatury; do té doby api nahrání souboru odmítne.
+- **Dohled** (§4): JODA nemá Prometheus ani Alertmanager. Po nasazení a pak denně:
+  `https://$API_DOMAIN/healthz` a `scripts/joda.sh compose prod logs --since 24h backup` (hledej
+  `backup ok`, `backup FAILED`).
+- **Záznamy o zpracování** (§6): potřeba; DPIA k rizikovému skóre ne, dokud je skóre vypnuté.
+- **Smoke test a průchod** (§10): `make smoke` kontroluje stránky tržiště; pro pilot platí
+  `/healthz`, hlavičky a právní stránky. Ruční průchod je §3 a §4 tohoto dokumentu na jednom
+  zkušebním nájmu.
+- **Návrat k předchozí verzi** (§10): `TERRA_TAG` předchozího obrazu a nový `make deploy`;
+  databáze jen z denní zálohy (žádné PITR).
+
+### Pilot nepotřebuje
+
+Hetzner a Terraform (§1), pgBackRest (§2, §3), stack observability (§4), penetrační test (§5),
+DPA se Stripe, Bank iD, GoCardless, Revolut a Anthropic (§6), import RÚIAN pro vyhledávání a
+statický web tržiště (§7), celou sekci Mobil (§8), tunel na Spark (§9).
+
+## 2. Nasazení
+
+První nasazení stacku je ruční krok vlastníka: `infra/nas/README.md` „First deploy of a profile“.
+Další nasazení: `make deploy PROFILE=prod`. Těžké úlohy (sestavení obrazů při nasazení, zkouška
+obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
+
+## 3. Správce a jeho nájmy
+
+1. **Účet a organizace** (`seed-praha.md` §3):
+
+       terractl onboard-owner --email <e-mail> --name "<jméno>" --org "<organizace>"
+
+2. **Jazyk zpráv nájemníkům**: výchozí je čeština. Organizace ho mění v nastavení („Jazyk zpráv
+   nájemníkům“), jednotlivý nájem sloupcem `language` (`cs`, `en`) v importu nebo při pozvání.
+   Platí pořadí: volba při pozvání, nájem, organizace. Nájemník s účtem dostává zprávy v jazyce
+   svého účtu.
+3. **Import** (sloupce a jejich význam: `seed-praha.md` §3b):
+
+       terractl leases import --org "<organizace>" --csv /dev/stdin --dry-run < najmy.csv
+       terractl leases import --org "<organizace>" --csv /dev/stdin < najmy.csv
+
+   Běh nanečisto všechno ověří proti databázi a nic nezapíše. Soubor se importuje celý, nebo
+   vůbec. `cutover_on` je den, od kterého platforma nájem sleduje: starší předpisy nevzniknou.
+   Soubor obsahuje osobní údaje, do repozitáře nepatří.
+4. **Chybný import**: nájem bez spárované platby jde zrušit a naimportovat znovu se stejným
+   variabilním symbolem. Zrušení je v auditu a v historii nájmu i s důvodem.
+
+       terractl leases cancel-import --org "<organizace>" --lease <VS>,<VS> --reason "<proč>" --dry-run
+       terractl leases cancel-import --org "<organizace>" --lease <VS>,<VS> --reason "<proč>"
+
+   Totéž umí správce na stránce nájmu (karta „Chybný import“). Nájem, na který už je spárovaná
+   platba, zrušit nejde.
+5. **Pozvánky**: nájemník nedostává žádné e-maily, dokud ho správce nepozve (stránka nájmu) a on se
+   nepřihlásí. Do té doby jdou upomínky jen správci.
+
+## 4. Každý měsíc
+
+1. **Předpisy** vznikají samy z nájmu (nájem a služby, splatnost podle `due_day`). Správce je
+   vidí u nájmu a v rent rollu.
+2. **Výpis z banky**: správce stáhne z bankovnictví CSV a nahraje ho na stránce Banka („Nahrát
+   výpis“), nebo to udělá operátor (`seed-praha.md` §3c):
+
+       terractl bank import --org "<organizace>" --account <IBAN> --csv /dev/stdin --dry-run < vypis.csv
+       terractl bank import --org "<organizace>" --account <IBAN> --csv /dev/stdin < vypis.csv
+
+   Sloupce se poznají podle hlavičky; jiné pojmenování řeší mapování (`--map`, ve formuláři
+   mapování sloupců), které se uloží u účtu. Kódování UTF-8 i windows-1250, soubor do 5 MB.
+   Formulář nejdřív ukáže náhled a ukládá až po potvrzení. Stejný výpis nahraný dvakrát nic
+   nepřidá. Chybný řádek zastaví celý soubor a ohlásí se číslem řádku.
+3. **Párování**: platba se správným variabilním symbolem a částkou se spáruje sama. Částečná
+   platba a přeplatek jsou návrh, který správce potvrdí. Platba se špatným nebo chybějícím
+   symbolem zůstane nespárovaná a správce ji přiřadí ručně.
+4. **Upomínky**: 3 dny před splatností, 1 den po ní a eskalace 7. den (pravidla jdou změnit pro
+   obec nebo skupinu). Eskalaci dostane i pronajímatel.
+5. **Rent roll a export**: Portfolio → Rent roll, export CSV a XLSX; účetní kniha nájmu jako
+   CSV (`GET /v1/leases/{leaseId}/ledger?format=csv`).
+
+## 5. Co je v pilotu vypnuté
+
+| Co | Jak | Zapnutí |
+|---|---|---|
+| AI návrhy (atributy, texty, moderace, shrnutí) | `FEATURE_FLAGS` v `.env.prod`, případně prázdné `LLM_BASE_URL` | backoffice → flagy |
+| Rizikové skóre nájmu | flag `portfolio.risk`, mimo vývoj vypnutý: nic se nepočítá, neukládá ani nezobrazuje | `FEATURE_FLAGS=portfolio.risk` nebo backoffice; nejdřív Q-RISK-1 |
+| Ověření telefonu | `PHONE_VERIFICATION=false` (chybí SMS brána) | po dodání brány |
+| Propojení banky přes open banking | pilot nahrává výpisy; `BANK_PROVIDER` zůstává `mock`, tlačítko „Propojit banku“ proto nepoužívat | po výběru poskytovatele (OQ-21) |
+
+## 6. Zkouška na syntetických datech
+
+Žádná skutečná data: jména jsou vymyšlená, e-maily končí na `example.test`, účet je dokumentační.
+
+    terractl leases synth --count 60 --cutover <první den měsíce> > synt-najmy.csv
+    terractl leases import --org "<zkušební organizace>" --csv /dev/stdin --dry-run < synt-najmy.csv
+    terractl leases import --org "<zkušební organizace>" --csv /dev/stdin < synt-najmy.csv
+    terractl bank synth --org "<zkušební organizace>" --encoding windows-1250 > synt-vypis.csv
+    terractl bank import --org "<zkušební organizace>" --account CZ6508000000192000145399 --csv /dev/stdin < synt-vypis.csv
+
+`bank synth` napíše výpis k předpisům běžného měsíce a střídá způsoby placení: správně (4 z 10
+nájmů), bez specifického symbolu, špatný variabilní symbol, částečná platba, bez variabilního
+symbolu, nezaplaceno, přeplatek; k tomu dvě odchozí platby.
+
+Totéž běží v testech při každém PR: `TestPilotRehearsal` (mock banka), `TestPilotRehearsalCLI`
+(příkazy operátora) a `TestSynthStatementThroughImport` (výpis ze souboru).
+
+## 7. Když se něco pokazí
+
+- **Spark nebo brána modelu neběží**: pilotní cesta model nevolá (`TestLLMOutage`). Import,
+  předpisy, párování, upomínky a exporty běží dál; shrnutí portfolia se napíše z pravidel.
+- **ClamAV neběží**: nahrání skenu smlouvy nebo přílohy skončí chybou; ostatní funguje.
+  `scripts/joda.sh compose prod ps clamav`, `logs clamav`.
+- **Temporal neběží**: upomínky a prodlužování předpisů čekají a po startu se doženou. Jeho stav
+  je v databázích `temporal` a `temporal_visibility`; při obnově ze zálohy obnov všechny tři
+  databáze ze stejného běhu (`infra/nas/README.md` „Backups“).
+- **Výpadek, ztráta dat, únik**: `incident.md`, `restore.md`.
+
+## 8. Známá omezení
+
+- Přeplatek nad výši předpisu se po potvrzení nikam nepřipíše a není vidět.
+- Platba zaúčtovaná před `cutover_on` se může spárovat sama na první sledovaný měsíc: první výpis
+  po importu nahraj až od dne převzetí.
+- Import operátorem (`terractl`) nemá v auditu jméno uživatele, jen zdroj `terractl`.
+- Sken smlouvy nejde smazat, jen nahradit novějším.
+- Mobilní aplikace: obrazovka portfolia s vypnutým skóre není vyzkoušená.
