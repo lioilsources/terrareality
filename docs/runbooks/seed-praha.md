@@ -23,13 +23,52 @@ at https://vdp.cuzk.cz/ (Výměnný formát RÚIAN → CSV → Adresní místa).
     # or from a file downloaded beforehand (ZIP or a single CSV)
     terractl import-ruian --region praha --file ~/Downloads/20260930_OB_ADR_csv.zip
 
-The region filter keeps the municipalities listed in `services/api/internal/ruian/region.go` (Praha 554782,
-Říčany, Brandýs n. L.-St. Boleslav, Úvaly, Čelákovice, Jesenice, Černošice, Roztoky, Hostivice, Rudná,
+The region filter of `praha` keeps the municipalities listed in `ol1n_platform_kit/ruian/region.go` (Praha
+554782, Říčany, Brandýs n. L.-St. Boleslav, Úvaly, Čelákovice, Jesenice, Černošice, Roztoky, Hostivice, Rudná,
 Beroun, Kladno, Mělník). ZIP entries of other municipalities are skipped without reading. The command prints
 a warning listing municipalities with no rows: if one appears after a real import, its code in `region.go`
 is wrong; fix it from the RÚIAN register of municipalities. Re-running is safe (upsert by address code).
 
-Expected size: roughly 100 000 address points for Praha alone; the import runs in batches of 5 000.
+Outside the launch region (`services/api/internal/ruian/region.go`):
+
+    # the whole register: every municipality of the Czech Republic
+    terractl import-ruian --region cz --url official
+
+    # one kraj, by the code, slug or name of its administrative unit
+    terractl import-ruian --region "kraj:Středočeský kraj" --file <addresses.zip>
+
+A kraj is read from the administrative units in the database (section 2): its municipalities are the
+level-2 units below it, so import the boundaries first (`terractl admin import <units.geojson>`, or
+`--boundaries` of an earlier run). With boundaries from `scripts/ruian-boundaries.sh` the codes are `K` +
+the VÚSC code (`kraj:K27`). The command ends with the time taken and the size of the
+register (`ruian_places` with indexes) and of the database.
+
+Measured on the NAS (two cores, spinning disks) on 18 December 2026, load average 5 before and 10–15
+during the runs:
+
+| Region                | Address points | Municipalities | Import | `ruian_places` with indexes |
+| --------------------- | -------------- | -------------- | ------ | --------------------------- |
+| `praha` (as on QA)    | 182 030        | launch region  | –      | 94 MB                       |
+| Karlovarský kraj      | 70 553         | 134            | 52 s   | 31 MB                       |
+| whole register (`cz`) | 3 023 987      | 6 256          | 54 min | 899 MB                      |
+
+The import runs in batches of 5 000 and ends by refreshing the planner statistics of the table (`ANALYZE`).
+That needs the owner of the table; run by another role the command prints a note and autovacuum does the same
+within minutes.
+
+On that box import only the regions that are needed, outside working hours. The whole register does not fit
+into the memory the database has there, and a query that has to read from the disks is slow. Autocomplete
+measured with the box otherwise idle (load average 5):
+
+| Register              | From the disks (first query) | Cached (repeated) |
+| --------------------- | ---------------------------- | ----------------- |
+| launch region (QA)    | 1.6–14 s                     | 0.02 s            |
+| whole register (`cz`) | 4.7–64 s                     | 0.17–0.42 s       |
+
+A common street name is the worst case: "Školní 10" has 108 candidate rows in the launch region and 8 144 in
+the whole register. Right after the import of the whole register the first queries took 16–74 s for the same
+reason: nothing of the index was in memory yet. The pending list of the trigram index is not the cause (with
+and without it a cached query took the same 0.2–0.5 s).
 
 ## 2. Boundaries (administrative units)
 

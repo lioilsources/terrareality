@@ -188,6 +188,8 @@ type Querier interface {
 	// The company organization without members that holds the demo listings.
 	FindDemoOrganization(ctx context.Context, name string) (Organization, error)
 	FindPropertyByRuian(ctx context.Context, arg FindPropertyByRuianParams) (Property, error)
+	// A region (level 1, kraj) by its code, slug or name (case and accents ignored).
+	FindRegionUnit(ctx context.Context, ref string) (FindRegionUnitRow, error)
 	FinishSuggestion(ctx context.Context, arg FinishSuggestionParams) (int64, error)
 	// System context (terractl): the longest-standing owner of an organization.
 	FirstOrgOwner(ctx context.Context, orgID uuid.UUID) (uuid.UUID, error)
@@ -490,6 +492,8 @@ type Querier interface {
 	MessageRecipients(ctx context.Context, arg MessageRecipientsParams) ([]MessageRecipientsRow, error)
 	// The conversation around a case, oldest first, for staff and the AI verdict.
 	ModerationTranscript(ctx context.Context, conversationID uuid.UUID) ([]ModerationTranscriptRow, error)
+	// Municipalities (level 2) below a unit; their code is the RÚIAN municipality code.
+	MunicipalitiesOfUnit(ctx context.Context, path string) ([]MunicipalitiesOfUnitRow, error)
 	// Astro SEO pages: municipalities (level 2) with at least one listing of a kind.
 	// Demo listings are not supply: they never create or inflate a locality page.
 	MunicipalitiesWithListings(ctx context.Context, kind *string) ([]MunicipalitiesWithListingsRow, error)
@@ -583,6 +587,8 @@ type Querier interface {
 	// Dev seed: approximate polygons from address points (500 m around their hull).
 	RuianMunicipalityHull(ctx context.Context) ([]RuianMunicipalityHullRow, error)
 	RuianPartHull(ctx context.Context) ([]RuianPartHullRow, error)
+	// Size of the address register after an import (terractl import-ruian).
+	RuianStorage(ctx context.Context) (RuianStorageRow, error)
 	// Candidate rules for a place and groups: municipality rules whose unit
 	// contains the place, then group rules (applied in this order).
 	RulesForLease(ctx context.Context, arg RulesForLeaseParams) ([]RulesForLeaseRow, error)

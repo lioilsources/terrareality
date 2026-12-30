@@ -103,6 +103,15 @@ obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
    platba, zrušit nejde.
 5. **Pozvánky**: nájemník nedostává žádné e-maily, dokud ho správce nepozve (stránka nájmu) a on se
    nepřihlásí. Do té doby jdou upomínky jen správci.
+6. **Adresy mimo Prahu** (volitelné): našeptávač adres a `ruian_id` v importu znají jen region Praha
+   (Praha a 12 měst okolo). Má-li správce nájmy jinde, doplň jeho kraj (`seed-praha.md` §1):
+
+       terractl import-ruian --region "kraj:Středočeský kraj" --file <export adres.zip>
+
+   Na JODĚ je kraj otázka minut a desítek MB. Celý registr (`--region cz`) trvá 54 minut, zabere
+   0,9 GB a našeptávač pak při čtení z disku odpovídá 5 až 64 sekund (z paměti do půl sekundy).
+   Importuj jen kraje, které správce potřebuje, a mimo jeho pracovní hodiny. Import nájmů funguje
+   i bez toho: poloha nájmu se vezme z názvu obce v adrese.
 
 ## 4. Každý měsíc
 

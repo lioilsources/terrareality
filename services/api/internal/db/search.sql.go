@@ -187,6 +187,27 @@ func (q *Queries) FindAdminUnits(ctx context.Context, q_ string) ([]FindAdminUni
 	return items, nil
 }
 
+const findRegionUnit = `-- name: FindRegionUnit :one
+SELECT code, name, path::text AS path FROM admin_units
+WHERE level = 1 AND (code = $1::text OR slug = $1::text
+  OR search = lower(unaccent($1::text)))
+ORDER BY code LIMIT 1
+`
+
+type FindRegionUnitRow struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// A region (level 1, kraj) by its code, slug or name (case and accents ignored).
+func (q *Queries) FindRegionUnit(ctx context.Context, ref string) (FindRegionUnitRow, error) {
+	row := q.db.QueryRow(ctx, findRegionUnit, ref)
+	var i FindRegionUnitRow
+	err := row.Scan(&i.Code, &i.Name, &i.Path)
+	return i, err
+}
+
 const getAdminUnit = `-- name: GetAdminUnit :one
 SELECT id, code, level, name, slug, path::text AS path,
   ST_X(centroid)::float8 AS lng, ST_Y(centroid)::float8 AS lat,
@@ -455,6 +476,38 @@ func (q *Queries) MarkSavedSearchNotified(ctx context.Context, arg MarkSavedSear
 	return err
 }
 
+const municipalitiesOfUnit = `-- name: MunicipalitiesOfUnit :many
+SELECT code, name FROM admin_units
+WHERE level = 2 AND path <@ $1::text::ltree
+ORDER BY name
+`
+
+type MunicipalitiesOfUnitRow struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// Municipalities (level 2) below a unit; their code is the RÚIAN municipality code.
+func (q *Queries) MunicipalitiesOfUnit(ctx context.Context, path string) ([]MunicipalitiesOfUnitRow, error) {
+	rows, err := q.db.Query(ctx, municipalitiesOfUnit, path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MunicipalitiesOfUnitRow{}
+	for rows.Next() {
+		var i MunicipalitiesOfUnitRow
+		if err := rows.Scan(&i.Code, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const municipalitiesWithListings = `-- name: MunicipalitiesWithListings :many
 SELECT a.name, a.slug, a.path::text AS path, count(*)::int AS listings,
   percentile_cont(0.5) WITHIN GROUP (ORDER BY s.rent_amount)::bigint AS median_rent
@@ -639,6 +692,33 @@ func (q *Queries) RuianPartHull(ctx context.Context) ([]RuianPartHullRow, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const ruianStorage = `-- name: RuianStorage :one
+SELECT count(*) AS places, count(DISTINCT municipality_code) AS municipalities,
+  pg_total_relation_size('ruian_places')::bigint AS table_bytes,
+  pg_database_size(current_database())::bigint AS database_bytes
+FROM ruian_places
+`
+
+type RuianStorageRow struct {
+	Places         int64 `json:"places"`
+	Municipalities int64 `json:"municipalities"`
+	TableBytes     int64 `json:"table_bytes"`
+	DatabaseBytes  int64 `json:"database_bytes"`
+}
+
+// Size of the address register after an import (terractl import-ruian).
+func (q *Queries) RuianStorage(ctx context.Context) (RuianStorageRow, error) {
+	row := q.db.QueryRow(ctx, ruianStorage)
+	var i RuianStorageRow
+	err := row.Scan(
+		&i.Places,
+		&i.Municipalities,
+		&i.TableBytes,
+		&i.DatabaseBytes,
+	)
+	return i, err
 }
 
 const savedSearchesToNotify = `-- name: SavedSearchesToNotify :many
