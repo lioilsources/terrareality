@@ -4,6 +4,8 @@
 # 8081 auction-sim, 5434 Webtoon, 5437/5438 Papánek) and bind to DEPS_BIND: JODA's LAN address
 # when joda.sh starts them, loopback otherwise (CI). Data in TERRA_DEV_DIR: the pool dataset on
 # JODA (/home/oli/pool-terra/dev), ./data elsewhere.
+# PostgreSQL is published on TERRA_DEV_DB_PORT: 5435 by default (CI, a local Docker); joda.sh
+# sets it to DEPS_DB_PORT (.env, default 5439) because 5435 on JODA belongs to another stack.
 # Without internet (CLAUDE.md): one online `make up` first to pull and build the images below;
 # after that nothing here reaches the network.
 name: terra-dev
@@ -16,7 +18,7 @@ services:
       POSTGRES_USER: terra
       POSTGRES_PASSWORD: terra
       POSTGRES_DB: terra
-    ports: ["${DEPS_BIND:-127.0.0.1}:5435:5432"]
+    ports: ["${DEPS_BIND:-127.0.0.1}:${TERRA_DEV_DB_PORT:-5435}:5432"]
     volumes:
       - ${TERRA_DEV_DIR:-./data}/pg:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
