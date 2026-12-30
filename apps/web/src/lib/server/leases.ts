@@ -113,9 +113,12 @@ export async function inviteLeaseParty(
 ) {
 	const partyId = String(form.get('party_id') ?? '');
 	const email = String(form.get('email') ?? '').trim();
+	// The language the landlord chose for the invitation (it stays with the lease).
+	const chosen = form.get('locale');
+	const locale = chosen === 'cs' || chosen === 'en' ? chosen : undefined;
 	const { error } = await api.POST('/v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite', {
 		params: { path: { orgId, leaseId, partyId } },
-		body: email ? { email } : {}
+		body: { ...(email ? { email } : {}), ...(locale ? { locale } : {}) }
 	});
 	if (error) return fail(400, { error: errorMessage(error), inviteError: partyId });
 	return { invited: partyId };

@@ -14,6 +14,7 @@ class InviteLeasePartyRequest {
   /// Returns a new [InviteLeasePartyRequest] instance.
   InviteLeasePartyRequest({
     this.email,
+    this.locale,
   });
 
   ///
@@ -24,17 +25,27 @@ class InviteLeasePartyRequest {
   ///
   String? email;
 
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  UserLocale? locale;
+
   @override
   bool operator ==(Object other) => identical(this, other) || other is InviteLeasePartyRequest &&
-    other.email == email;
+    other.email == email &&
+    other.locale == locale;
 
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
-    (email == null ? 0 : email!.hashCode);
+    (email == null ? 0 : email!.hashCode) +
+    (locale == null ? 0 : locale!.hashCode);
 
   @override
-  String toString() => 'InviteLeasePartyRequest[email=$email]';
+  String toString() => 'InviteLeasePartyRequest[email=$email, locale=$locale]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -42,6 +53,11 @@ class InviteLeasePartyRequest {
       json[r'email'] = this.email;
     } else {
       json[r'email'] = null;
+    }
+    if (this.locale != null) {
+      json[r'locale'] = this.locale;
+    } else {
+      json[r'locale'] = null;
     }
     return json;
   }
@@ -66,6 +82,7 @@ class InviteLeasePartyRequest {
 
       return InviteLeasePartyRequest(
         email: mapValueOfType<String>(json, r'email'),
+        locale: UserLocale.fromJson(json[r'locale']),
       );
     }
     return null;

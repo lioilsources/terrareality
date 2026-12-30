@@ -847,7 +847,7 @@ Name | Type | Description  | Notes
 
 Invite a tenant of an imported lease to the tenant portal (e-mail with a link)
 
-Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
+Stores the e-mail (optional when the party has one) and sends the invitation. The tenant is linked once they sign in with this verified address; only then do they get payment reminders. The invitation is written in `locale` when given (it becomes the language of the lease), else in the language of the lease, else in the organization's language for tenants (`LeaseDetail.tenant_locale` is the one that applies). Errors: 409 `lease_not_imported`, 409 `lease_not_active`, 409 `party_linked` (already uses the portal), 404 `party_not_found`, 422 `invalid_email`. 
 
 ### Example
 ```dart

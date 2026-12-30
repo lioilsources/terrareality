@@ -329,6 +329,10 @@ type Querier interface {
 	// Everything recorded as paid on the lease's shares. Cancelling an import
 	// needs zero: a paid share has ledger and event entries that must stay.
 	LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error)
+	// The language that applies to a lease: its own, else the organization's
+	// (a tenant does not see the organization's row: cs then, and it is the
+	// landlord who needs the answer).
+	LeaseTenantLocale(ctx context.Context, id uuid.UUID) (string, error)
 	LeaveGroup(ctx context.Context, arg LeaveGroupParams) (int64, error)
 	// Connections the periodic sync reads; file accounts have no provider behind them.
 	LinkedBankConnections(ctx context.Context) ([]BankConnection, error)
@@ -600,6 +604,8 @@ type Querier interface {
 	SetLeaseLocation(ctx context.Context, arg SetLeaseLocationParams) error
 	SetLeaseNotice(ctx context.Context, arg SetLeaseNoticeParams) (int64, error)
 	SetLeaseState(ctx context.Context, arg SetLeaseStateParams) (int64, error)
+	// The language of the messages to the lease's tenants without an account.
+	SetLeaseTenantLocale(ctx context.Context, arg SetLeaseTenantLocaleParams) error
 	SetLeaseTerms(ctx context.Context, arg SetLeaseTermsParams) error
 	SetLeaseWorkflow(ctx context.Context, arg SetLeaseWorkflowParams) error
 	SetListingAttributes(ctx context.Context, arg SetListingAttributesParams) error
@@ -616,6 +622,7 @@ type Querier interface {
 	SetOrderSession(ctx context.Context, arg SetOrderSessionParams) error
 	// Failed or canceled checkout; never touches a paid order.
 	SetOrderStatusBySession(ctx context.Context, arg SetOrderStatusBySessionParams) (int64, error)
+	SetOrganizationTenantLocale(ctx context.Context, arg SetOrganizationTenantLocaleParams) error
 	SetPassportISIR(ctx context.Context, arg SetPassportISIRParams) error
 	SetPassportIncome(ctx context.Context, arg SetPassportIncomeParams) error
 	SetPaymentLinkStatus(ctx context.Context, arg SetPaymentLinkStatusParams) error

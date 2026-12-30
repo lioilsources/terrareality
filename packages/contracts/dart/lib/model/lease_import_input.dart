@@ -30,6 +30,7 @@ class LeaseImportInput {
     this.unitLabel,
     this.cutoverOn,
     this.variableSymbol,
+    this.tenantLocale,
     this.parties = const [],
   });
 
@@ -134,6 +135,14 @@ class LeaseImportInput {
   ///
   String? variableSymbol;
 
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  UserLocale? tenantLocale;
+
   List<LeaseImportPartyInput> parties;
 
   @override
@@ -155,6 +164,7 @@ class LeaseImportInput {
     other.unitLabel == unitLabel &&
     other.cutoverOn == cutoverOn &&
     other.variableSymbol == variableSymbol &&
+    other.tenantLocale == tenantLocale &&
     _deepEquality.equals(other.parties, parties);
 
   @override
@@ -177,10 +187,11 @@ class LeaseImportInput {
     (unitLabel == null ? 0 : unitLabel!.hashCode) +
     (cutoverOn == null ? 0 : cutoverOn!.hashCode) +
     (variableSymbol == null ? 0 : variableSymbol!.hashCode) +
+    (tenantLocale == null ? 0 : tenantLocale!.hashCode) +
     (parties.hashCode);
 
   @override
-  String toString() => 'LeaseImportInput[listingId=$listingId, template=$template, startsOn=$startsOn, endsOn=$endsOn, rentAmount=$rentAmount, servicesAmount=$servicesAmount, depositAmount=$depositAmount, depositHeld=$depositHeld, dueDay=$dueDay, noticeMonths=$noticeMonths, payeeIban=$payeeIban, payeeName=$payeeName, propertyAddress=$propertyAddress, ruianId=$ruianId, unitLabel=$unitLabel, cutoverOn=$cutoverOn, variableSymbol=$variableSymbol, parties=$parties]';
+  String toString() => 'LeaseImportInput[listingId=$listingId, template=$template, startsOn=$startsOn, endsOn=$endsOn, rentAmount=$rentAmount, servicesAmount=$servicesAmount, depositAmount=$depositAmount, depositHeld=$depositHeld, dueDay=$dueDay, noticeMonths=$noticeMonths, payeeIban=$payeeIban, payeeName=$payeeName, propertyAddress=$propertyAddress, ruianId=$ruianId, unitLabel=$unitLabel, cutoverOn=$cutoverOn, variableSymbol=$variableSymbol, tenantLocale=$tenantLocale, parties=$parties]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -237,6 +248,11 @@ class LeaseImportInput {
     } else {
       json[r'variable_symbol'] = null;
     }
+    if (this.tenantLocale != null) {
+      json[r'tenant_locale'] = this.tenantLocale;
+    } else {
+      json[r'tenant_locale'] = null;
+    }
       json[r'parties'] = this.parties;
     return json;
   }
@@ -277,6 +293,7 @@ class LeaseImportInput {
         unitLabel: mapValueOfType<String>(json, r'unit_label'),
         cutoverOn: mapDateTime(json, r'cutover_on', r''),
         variableSymbol: mapValueOfType<String>(json, r'variable_symbol'),
+        tenantLocale: UserLocale.fromJson(json[r'tenant_locale']),
         parties: LeaseImportPartyInput.listFromJson(json[r'parties']),
       );
     }

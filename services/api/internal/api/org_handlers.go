@@ -9,7 +9,12 @@ import (
 )
 
 func orgInput(b *gen.OrgInput) org.Input {
-	return org.Input{Name: &b.Name, RegistrationNo: b.RegistrationNo, VatNo: b.VatNo, Jurisdiction: b.JurisdictionCode}
+	in := org.Input{Name: &b.Name, RegistrationNo: b.RegistrationNo, VatNo: b.VatNo, Jurisdiction: b.JurisdictionCode}
+	if b.TenantLocale != nil {
+		l := string(*b.TenantLocale)
+		in.TenantLocale = &l
+	}
+	return in
 }
 
 // ListMyOrgs implements GET /v1/orgs.

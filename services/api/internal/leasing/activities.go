@@ -143,7 +143,8 @@ func (a *Activities) Remind(ctx context.Context, leaseID uuid.UUID, due time.Tim
 			if r.Email == nil || a.S.Outbox == nil || !contactable(l.Origin, r.UserID) {
 				continue
 			}
-			locale := "cs"
+			// The account's language; a party without an account gets the lease's.
+			locale := tenantLocale(ctx, q, leaseID)
 			if r.Locale != nil {
 				locale = *r.Locale
 			}

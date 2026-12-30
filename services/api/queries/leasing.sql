@@ -327,12 +327,13 @@ WHERE o.lease_id = $1 AND o.status = 'open' AND s.paid_amount < s.amount AND o.d
 -- A lease signed on paper: created directly in its running state.
 INSERT INTO leases (org_id, listing_id, jurisdiction_code, currency, state, template, template_version,
   property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day,
-  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held)
+  notice_months, payee_iban, payee_name, clauses, terms, created_by, origin, cutover_on, variable_symbol, deposit_held,
+  tenant_locale)
 VALUES (sqlc.arg(org_id), sqlc.narg(listing_id), sqlc.arg(jurisdiction_code), sqlc.arg(currency), sqlc.arg(state),
   sqlc.arg(template), sqlc.arg(template_version), sqlc.arg(property_address), sqlc.arg(unit_label), sqlc.arg(starts_on),
   sqlc.narg(ends_on), sqlc.arg(rent_amount), sqlc.arg(services_amount), sqlc.arg(deposit_amount), sqlc.arg(due_day),
   sqlc.arg(notice_months), sqlc.arg(payee_iban), sqlc.arg(payee_name), '{}', '{}'::jsonb, sqlc.narg(created_by),
-  'imported', sqlc.arg(cutover_on), sqlc.narg(variable_symbol), sqlc.arg(deposit_held))
+  'imported', sqlc.arg(cutover_on), sqlc.narg(variable_symbol), sqlc.arg(deposit_held), sqlc.narg(tenant_locale))
 RETURNING *;
 
 -- name: SetLeaseWorkflow :exec
@@ -354,6 +355,18 @@ VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
 -- portal (the e-mail may be set or corrected on the way).
 UPDATE lease_parties SET email = sqlc.arg(email), invited_at = now()
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND role <> 'landlord' AND user_id IS NULL;
+
+-- name: SetLeaseTenantLocale :exec
+-- The language of the messages to the lease's tenants without an account.
+UPDATE leases SET tenant_locale = sqlc.arg(tenant_locale) WHERE id = sqlc.arg(id);
+
+-- name: LeaseTenantLocale :one
+-- The language that applies to a lease: its own, else the organization's
+-- (a tenant does not see the organization's row: cs then, and it is the
+-- landlord who needs the answer).
+SELECT coalesce(l.tenant_locale, o.tenant_locale, 'cs')::text AS locale
+FROM leases l LEFT JOIN organizations o ON o.id = l.org_id
+WHERE l.id = $1;
 
 -- name: LeasePaidTotal :one
 -- Everything recorded as paid on the lease's shares. Cancelling an import

@@ -31,6 +31,9 @@ type Detail struct {
 	Signatures []db.ListSignaturesRow
 	Debt       []db.DebtByPartyRow
 	Paid       int64 // everything recorded as paid on the lease's shares
+	// TenantLocale is the language of messages to the lease's tenants
+	// without an account: the lease's own, else the organization's.
+	TenantLocale string
 }
 
 // Get returns a lease the caller can see.
@@ -57,7 +60,10 @@ func (s *Service) Get(ctx context.Context, p *auth.Principal, id uuid.UUID) (Det
 		if d.Debt, err = q.DebtByParty(ctx, db.DebtByPartyParams{AsOf: date(&today), LeaseID: id}); err != nil {
 			return err
 		}
-		d.Paid, err = q.LeasePaidTotal(ctx, id)
+		if d.Paid, err = q.LeasePaidTotal(ctx, id); err != nil {
+			return err
+		}
+		d.TenantLocale, err = q.LeaseTenantLocale(ctx, id)
 		return err
 	})
 	return d, err
