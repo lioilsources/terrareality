@@ -23,7 +23,11 @@
     "openapi-typescript": {
       "typescript": "^6.0.3"
     },
-    "basic-ftp": "$basic-ftp"
+    "basic-ftp": "$basic-ftp",
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   },
   "devDependencies": {
     "basic-ftp": "^6.2.3"
