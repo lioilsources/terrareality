@@ -86,9 +86,10 @@ Pak jeden příkaz z Macu; hodnoty jsou v soukromých poznámkách k infrastrukt
 
 `init-env` založí `.env.prod` (práva 600) s vlastními tajemstvími a vypíše názvy proměnných, které
 zůstaly nevyplněné; existující soubor nepřepíše. `make deploy` s nevyplněným souborem skončí dřív,
-než cokoli spustí. `SMTP_ADDR`, `SMTP_USERNAME` a `SMTP_PASSWORD` se doplní přímo v souboru na
-JODĚ a nasazení se zopakuje. Po startu: `https://$API_DOMAIN/healthz`, `scripts/joda.sh compose prod ps`
-a log api kvůli varováním o vývojových hodnotách (§1).
+než cokoli spustí; u `prod` k tomu patří i prázdné `SMTP_ADDR`. `SMTP_ADDR` a `SMTP_USERNAME` jde
+zadat stejně jako domény, `SMTP_PASSWORD` se doplní přímo v souboru na JODĚ a nasazení se
+zopakuje. Po startu: `https://$API_DOMAIN/healthz`, `scripts/joda.sh compose prod ps` a log api
+kvůli varováním o vývojových hodnotách (§1).
 
 Další nasazení: `make deploy PROFILE=prod`. Těžké úlohy (sestavení obrazů při nasazení, zkouška
 obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.

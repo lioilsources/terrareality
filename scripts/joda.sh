@@ -102,6 +102,14 @@ compose() {
     && SITE_DIST=./$SITE docker compose -p $PROJECT --env-file $ENVF $(printf '%q ' "$@")"
 }
 
+# What makes an env file unfinished: a placeholder from .env.example, and for prod an empty
+# SMTP_ADDR (sign-in is by e-mail link, so a stack with real users needs a relay).
+unfinished_pattern() {
+  local pat='^[A-Z_0-9]+=.*(CHANGE_ME|example\.com)'
+  if [ "$1" = prod ]; then pat="$pat|^SMTP_ADDR=\$"; fi
+  printf '%s' "$pat"
+}
+
 deploy() {
   local p=$1
   stack "$p"
@@ -112,9 +120,9 @@ deploy() {
   fi
   # A file `init-env` created and nobody finished must not start a stack.
   local left
-  left=$(ssh "$JODA" "grep -E '^[A-Z_0-9]+=.*(CHANGE_ME|example\.com)' $DIR/infra/nas/$ENVF | cut -d= -f1 | tr '\n' ' '" || true)
+  left=$(ssh "$JODA" "grep -E $(printf %q "$(unfinished_pattern "$p")") $DIR/infra/nas/$ENVF | cut -d= -f1 | tr '\n' ' '" || true)
   if [ -n "$left" ]; then
-    echo "$ENVF on $JODA still holds placeholders: $left" >&2
+    echo "$ENVF on $JODA is not finished, fill in: $left" >&2
     exit 1
   fi
   # The site is built here (Node) for this stack's domains and copied next to the compose file.
@@ -158,7 +166,7 @@ REMOTE
 # CHANGE_ME_hex32 placeholder gets its own `openssl rand -hex 32`, and NAME=value arguments replace
 # the lines of those names (plain values only: ranges, domains, paths; a password belongs in the
 # file, not in a command line). Values are never printed: the output is the names of the variables
-# that still hold a placeholder.
+# that still hold a placeholder (for prod also an empty SMTP_ADDR).
 init_env() {
   local p=$1; shift
   stack "$p"
@@ -169,9 +177,9 @@ init_env() {
     fi
   done
   sync
-  ssh "$JODA" "bash -s -- $(printf '%q ' "$ENVF" "$@")" <<'REMOTE'
+  ssh "$JODA" "bash -s -- $(printf '%q ' "$ENVF" "$(unfinished_pattern "$p")" "$@")" <<'REMOTE'
 set -euo pipefail
-envf=$1; shift
+envf=$1 unfinished=$2; shift 2
 cd ~/deploy/terrareality/infra/nas
 if [ -e "$envf" ]; then
   echo "$envf exists on $(hostname), left as it is"
@@ -196,11 +204,11 @@ else
   chmod 600 "$envf"
   echo "created $envf (mode 600) with fresh secrets"
 fi
-left=$(grep -E '^[A-Z_0-9]+=.*(CHANGE_ME|example\.com)' "$envf" | cut -d= -f1 | tr '\n' ' ' || true)
+left=$(grep -E "$unfinished" "$envf" | cut -d= -f1 | tr '\n' ' ' || true)
 if [ -n "$left" ]; then
   echo "still to fill in: $left"
 else
-  echo "no placeholder left in $envf"
+  echo "nothing left to fill in $envf"
 fi
 REMOTE
 }

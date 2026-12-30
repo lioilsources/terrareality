@@ -52,7 +52,8 @@ The first deploy of a stack is a manual step of the owner; an agent prepares, Ol
    `openssl rand -hex 32`, sets the lines named on the command line (plain values such as
    `TERRA_SUBNET`, the domains, `TERRA_DB_DIR`; passwords are edited in the file, not typed into a
    command) and prints the names that still hold a placeholder. An existing file is never
-   overwritten, and `make deploy` refuses a file that still holds `CHANGE_ME` or `example.com`.
+   overwritten, and `make deploy` refuses a file that still holds `CHANGE_ME` or `example.com`
+   (prod also one with an empty `SMTP_ADDR`).
    What the file needs: secrets (`openssl rand -hex 32` each), the five domains,
    `TERRA_DB_DIR`/`TERRA_POOL_DIR` (different for qa and prod; the deploy refuses to start a stack
    whose `TERRA_DB_DIR` equals the other profile's), `TERRA_TAG`, mail (`SMTP_*`; sign-in is by
