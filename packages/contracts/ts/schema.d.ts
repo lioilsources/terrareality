@@ -2839,7 +2839,10 @@ export interface paths {
         };
         /** Factor weights of the lease risk score */
         get: operations["getRiskWeights"];
-        /** Set factor weights (0 switches a factor off); leases are rescored */
+        /**
+         * Set factor weights (0 switches a factor off); leases are rescored
+         * @description Errors: 409 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+         */
         put: operations["setRiskWeights"];
         post?: never;
         delete?: never;
@@ -2875,7 +2878,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Risk of a lease with its factors (tenants see only the payment factors) */
+        /**
+         * Risk of a lease with its factors (tenants see only the payment factors)
+         * @description Errors: 404 `risk_not_computed`; 404 `risk_disabled` while the risk score is switched off (feature flag `portfolio.risk`).
+         */
         get: operations["getLeaseRisk"];
         put?: never;
         post?: never;
@@ -5208,6 +5214,8 @@ export interface components {
         };
         RentRoll: {
             role: components["schemas"]["Role"];
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`); off: rows carry no `risk_score` and `risk_band`, and the CSV/XLSX columns are empty. */
+            risk_enabled?: boolean;
             rows: components["schemas"]["RentRollRow"][];
             groups: components["schemas"]["PortfolioGroup"][];
             totals: {
@@ -5268,6 +5276,8 @@ export interface components {
         };
         PortfolioDashboard: {
             role: components["schemas"]["Role"];
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). When off no score is computed, stored or returned: `weighted_risk`, `band` and `high_risk` items are absent. */
+            risk_enabled?: boolean;
             currency: string;
             leases: number;
             vacant: number;
@@ -5367,6 +5377,8 @@ export interface components {
             place: string;
         };
         RiskWeights: {
+            /** @description Always sent. The lease risk score is switched on (feature flag `portfolio.risk`). */
+            enabled?: boolean;
             weights: {
                 [key: string]: number;
             };

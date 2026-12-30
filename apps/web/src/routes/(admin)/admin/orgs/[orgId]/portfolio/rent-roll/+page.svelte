@@ -115,7 +115,7 @@
 							<th class="px-2 py-1 text-right">{m.pf_col_deposit()}</th>
 							<th class="px-2 py-1 text-right">{m.pf_col_debt()}</th>
 							<th class="px-2 py-1">{m.pf_col_state()}</th>
-							<th class="px-2 py-1">{m.pf_col_risk()}</th>
+							{#if roll.risk_enabled}<th class="px-2 py-1">{m.pf_col_risk()}</th>{/if}
 						</tr>
 					</thead>
 					<tbody>
@@ -178,7 +178,9 @@
 										data-testid="row-debt">{money(r.debt, r.currency, locale)}</td
 									>
 									<td class="px-2 py-2">{stateLabel[r.state]?.() ?? r.state}</td>
-									<td class="px-2 py-2"><RiskBadge score={r.risk_score} band={r.risk_band} /></td>
+									{#if roll.risk_enabled}<td class="px-2 py-2"
+											><RiskBadge score={r.risk_score} band={r.risk_band} /></td
+										>{/if}
 								{/if}
 							</tr>
 						{/each}

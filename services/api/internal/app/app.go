@@ -240,12 +240,22 @@ func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, o
 }
 
 // Portfolio builds the portfolio service (rent roll, risk, dashboard).
-func Portfolio(d Deps, pool *pgxpool.Pool) *portfolio.Service {
+func Portfolio(d Deps, pool *pgxpool.Pool, fl *flags.Store) *portfolio.Service {
 	var sum ai.PortfolioSummarizer = ai.Mock{}
 	if s, ok := d.AI.(ai.PortfolioSummarizer); ok {
 		sum = s
 	}
-	return &portfolio.Service{Pool: pool, Scorer: &portfolio.Scorer{Pool: pool}, AI: sum}
+	return &portfolio.Service{Pool: pool, Scorer: RiskScorer(pool, fl), AI: sum}
+}
+
+// RiskScorer builds the lease risk scorer behind its feature flag
+// (portfolio.FlagRisk): switched off it computes and stores nothing.
+func RiskScorer(pool *pgxpool.Pool, fl *flags.Store) *portfolio.Scorer {
+	s := &portfolio.Scorer{Pool: pool}
+	if fl != nil {
+		s.Enabled = func(ctx context.Context) bool { return fl.Enabled(ctx, portfolio.FlagRisk) }
+	}
+	return s
 }
 
 // Tokens signs Centrifugo client tokens.

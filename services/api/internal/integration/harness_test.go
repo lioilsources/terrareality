@@ -221,6 +221,7 @@ type env struct {
 	bank     *leasing.MockBank
 	leaseJob *recLeaseJobs
 	risk     *portfolio.Scorer
+	riskOff  bool // the risk score switched off for this env (as feature flag portfolio.risk off)
 	flags    *flags.Store
 	billing  *billing.Service
 	stripe   *billing.MockStripe
@@ -290,10 +291,14 @@ func newEnv(t *testing.T) *env {
 	e.bank, e.leaseJob = &leasing.MockBank{}, &recLeaseJobs{}
 	e.leases = &leasing.Service{Pool: pool, Render: leasing.Typst{}, Signers: map[string]leasing.SignatureProvider{"mock": leasing.MockSigner{}},
 		Bank: e.bank, Blob: e.blob, Jobs: e.leaseJob, Outbox: e.outbox, Mail: render, Pusher: e.pusher, WebBaseURL: "http://web.test", Log: log}
-	e.risk = &portfolio.Scorer{Pool: pool}
 	// Flag defaults as in config; "test.m7_flag" exists only for the flag tests.
 	e.flags = flags.New(pool, map[string]bool{"ai.attributes": true, "ai.text": true, "ai.vision": true,
-		"ai.moderation": true, "ai.applications": true, "payments.revolut": true, "test.m7_flag": false})
+		"ai.moderation": true, "ai.applications": true, "payments.revolut": true, "portfolio.risk": true, "test.m7_flag": false})
+	// The scorer behind its flag as in app.RiskScorer; riskOff switches it off
+	// for one env without a feature_flags row (the table is shared by all tests).
+	e.risk = &portfolio.Scorer{Pool: pool, Enabled: func(ctx context.Context) bool {
+		return !e.riskOff && e.flags.Enabled(ctx, portfolio.FlagRisk)
+	}}
 	folio := &portfolio.Service{Pool: pool, Scorer: e.risk, AI: ai.Mock{}}
 	// Billing: mock Stripe delivers its signed webhook in-process; invoices are
 	// delivered inline after commit (no job queue), so the e-mail lands in
