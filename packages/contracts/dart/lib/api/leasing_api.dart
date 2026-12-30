@@ -16,6 +16,72 @@ class LeasingApi {
 
   final ApiClient apiClient;
 
+  /// Cancel a wrongly imported lease without payments (to import it again with the right data)
+  ///
+  /// The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] leaseId (required):
+  ///
+  /// * [CancelLeaseImportRequest] cancelLeaseImportRequest (required):
+  Future<Response> cancelLeaseImportWithHttpInfo(String orgId, String leaseId, CancelLeaseImportRequest cancelLeaseImportRequest,) async {
+    // ignore: prefer_const_declarations
+    final path = r'/v1/orgs/{orgId}/leases/{leaseId}/cancel-import'
+      .replaceAll('{orgId}', orgId)
+      .replaceAll('{leaseId}', leaseId);
+
+    // ignore: prefer_final_locals
+    Object? postBody = cancelLeaseImportRequest;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>['application/json'];
+
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Cancel a wrongly imported lease without payments (to import it again with the right data)
+  ///
+  /// The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+  ///
+  /// Parameters:
+  ///
+  /// * [String] orgId (required):
+  ///
+  /// * [String] leaseId (required):
+  ///
+  /// * [CancelLeaseImportRequest] cancelLeaseImportRequest (required):
+  Future<LeaseDetail?> cancelLeaseImport(String orgId, String leaseId, CancelLeaseImportRequest cancelLeaseImportRequest,) async {
+    final response = await cancelLeaseImportWithHttpInfo(orgId, leaseId, cancelLeaseImportRequest,);
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'LeaseDetail',) as LeaseDetail;
+    
+    }
+    return null;
+  }
+
   /// Check the uploaded scan and attach it as the lease's contract scan
   ///
   /// Errors: 404 `upload_not_found`, 409 `lease_not_imported`, 422 `attachment_missing`, `attachment_type`, `attachment_size`, `attachment_infected`.

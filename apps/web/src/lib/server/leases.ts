@@ -120,3 +120,19 @@ export async function inviteLeaseParty(
 	if (error) return fail(400, { error: errorMessage(error), inviteError: partyId });
 	return { invited: partyId };
 }
+
+/** Cancels a wrongly imported lease without payments (it is then imported again). */
+export async function cancelLeaseImport(
+	api: ApiClient,
+	orgId: string,
+	leaseId: string,
+	form: FormData
+) {
+	const reason = String(form.get('reason') ?? '').trim();
+	const { error } = await api.POST('/v1/orgs/{orgId}/leases/{leaseId}/cancel-import', {
+		params: { path: { orgId, leaseId } },
+		body: { reason }
+	});
+	if (error) return fail(400, { error: errorMessage(error), cancelImportError: true });
+	return { importCancelled: true };
+}

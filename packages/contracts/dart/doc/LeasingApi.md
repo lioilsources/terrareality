@@ -9,6 +9,7 @@ All URIs are relative to *http://localhost:8080*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
+[**cancelLeaseImport**](LeasingApi.md#cancelleaseimport) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/cancel-import | Cancel a wrongly imported lease without payments (to import it again with the right data)
 [**completeContractScanUpload**](LeasingApi.md#completecontractscanupload) | **POST** /v1/orgs/{orgId}/leases/{leaseId}/contract-scan/complete | Check the uploaded scan and attach it as the lease's contract scan
 [**confirmLeaseSettlement**](LeasingApi.md#confirmleasesettlement) | **POST** /v1/leases/{leaseId}/settlement | Confirm the deposit settlement after the lease ended (all parties settle the lease)
 [**connectBank**](LeasingApi.md#connectbank) | **POST** /v1/orgs/{orgId}/bank/connections | Link the landlord's account (open banking AIS, read only)
@@ -34,6 +35,59 @@ Method | HTTP request | Description
 [**syncBank**](LeasingApi.md#syncbank) | **POST** /v1/orgs/{orgId}/bank/sync | Fetch and match new transactions now
 [**updateLease**](LeasingApi.md#updatelease) | **PUT** /v1/orgs/{orgId}/leases/{leaseId} | Edit a draft or a lease in negotiation
 
+
+# **cancelLeaseImport**
+> LeaseDetail cancelLeaseImport(orgId, leaseId, cancelLeaseImportRequest)
+
+Cancel a wrongly imported lease without payments (to import it again with the right data)
+
+The cutover date, the variable symbol and the terms of an imported lease cannot be edited. A lease imported with a mistake is cancelled instead, as long as no payment was recorded on it (`import_cancellable` in the lease detail), and imported again. The lease becomes `cancelled`: its open obligations are cancelled, every ledger posting gets a mirror posting on the same day (the ledger stays append-only and balances to zero), payment suggestions pointing at it return to `unmatched`, its variable symbol is free again and the reason is written to the event log and the audit log. Nobody is notified. Errors: 409 `lease_not_imported`, 409 `lease_not_active` (not signed, active or under notice), 409 `lease_has_payments` (end the lease with a notice instead), 422 `cancel_reason_required`. 
+
+### Example
+```dart
+import 'package:terra_api/api.dart';
+// TODO Configure HTTP Bearer authorization: bearerAuth
+// Case 1. Use String Token
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken('YOUR_ACCESS_TOKEN');
+// Case 2. Use Function which generate token.
+// String yourTokenGeneratorFunction() { ... }
+//defaultApiClient.getAuthentication<HttpBearerAuth>('bearerAuth').setAccessToken(yourTokenGeneratorFunction);
+
+final api_instance = LeasingApi();
+final orgId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final leaseId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final cancelLeaseImportRequest = CancelLeaseImportRequest(); // CancelLeaseImportRequest | 
+
+try {
+    final result = api_instance.cancelLeaseImport(orgId, leaseId, cancelLeaseImportRequest);
+    print(result);
+} catch (e) {
+    print('Exception when calling LeasingApi->cancelLeaseImport: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **orgId** | **String**|  | 
+ **leaseId** | **String**|  | 
+ **cancelLeaseImportRequest** | [**CancelLeaseImportRequest**](CancelLeaseImportRequest.md)|  | 
+
+### Return type
+
+[**LeaseDetail**](LeaseDetail.md)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json, application/problem+json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **completeContractScanUpload**
 > LeaseDetail completeContractScanUpload(orgId, leaseId, completeIncomeUploadRequest)

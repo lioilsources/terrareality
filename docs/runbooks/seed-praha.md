@@ -111,6 +111,25 @@ the lease page (`POST /v1/orgs/{orgId}/leases/{leaseId}/parties/{partyId}/invite
 invited address (Q-LEASE-5 in `docs/legal-questions.md`). The owner can attach a scan of the paper contract
 there (`contract-scan`). Keep the CSV out of the repository (personal data).
 
+**A wrong import** (rent, cutover, variable symbol, a tenant's share): an imported lease cannot be edited.
+As long as no payment was recorded on it, it is cancelled and imported again; the owner does it on the lease
+page ("Chybný import", `POST /v1/orgs/{orgId}/leases/{leaseId}/cancel-import` with a reason), the operator
+for a whole file:
+
+    terractl leases cancel-import --org "Nováková Reality" --all --reason "wrong cutover in the file" --dry-run
+    terractl leases cancel-import --org "Nováková Reality" --lease 4401,4402 --reason "rent mistyped"
+    terractl leases import --org "Nováková Reality" --csv existing-leases-fixed.csv
+
+`--lease` takes lease ids or variable symbols (the lease code when the lease has no own symbol); `--all`
+takes every running imported lease of the organization that has no payment. All listed leases are cancelled
+in one transaction or none is. The lease becomes `cancelled` (it stays in the list, out of the rent roll and
+the risk score), its open obligations are cancelled, every ledger posting gets a mirror posting on the same
+day (the ledger is append-only), payment suggestions pointing at it return to `unmatched`, the variable
+symbol is free again, and the event log (`import_cancelled`) and the audit (`lease.cancel_import`) keep the
+reason. Nobody is notified. A lease that already has a payment is not cancelled (`lease_has_payments`):
+correct it with a one-off item or end it with a notice. A lease without an own symbol gets a new code, and
+so a new variable symbol, with the new import.
+
 ## 3a. Ukázkové inzeráty (demo listings, closed beta only)
 
 So the map is not empty before the pilot owners publish, staging can carry clearly labelled demo listings.

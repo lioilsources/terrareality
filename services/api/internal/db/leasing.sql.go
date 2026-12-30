@@ -130,6 +130,33 @@ func (q *Queries) AddSplitPayment(ctx context.Context, arg AddSplitPaymentParams
 	return i, err
 }
 
+const cancelImportedLease = `-- name: CancelImportedLease :execrows
+UPDATE leases SET state = 'cancelled'
+WHERE id = $1 AND origin = 'imported' AND state IN ('signed', 'active', 'notice_given')
+`
+
+// A wrongly imported, still running lease becomes cancelled (system context,
+// after the landlord's access was checked); its variable symbol is free again.
+func (q *Queries) CancelImportedLease(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelImportedLease, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cancelLeaseObligations = `-- name: CancelLeaseObligations :execrows
+UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open'
+`
+
+func (q *Queries) CancelLeaseObligations(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelLeaseObligations, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelObligationsAfter = `-- name: CancelObligationsAfter :exec
 UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open' AND due_on > $2
 `
@@ -142,6 +169,35 @@ type CancelObligationsAfterParams struct {
 func (q *Queries) CancelObligationsAfter(ctx context.Context, arg CancelObligationsAfterParams) error {
 	_, err := q.db.Exec(ctx, cancelObligationsAfter, arg.LeaseID, arg.DueOn)
 	return err
+}
+
+const cancellableImportedLeaseIDs = `-- name: CancellableImportedLeaseIDs :many
+SELECT l.id FROM leases l
+WHERE l.org_id = $1 AND l.origin = 'imported' AND l.state IN ('signed', 'active', 'notice_given')
+  AND NOT EXISTS (SELECT 1 FROM obligation_splits s WHERE s.lease_id = l.id AND s.paid_amount > 0)
+ORDER BY l.code
+`
+
+// System context (terractl): running imported leases of an organization
+// without any recorded payment, in import order.
+func (q *Queries) CancellableImportedLeaseIDs(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, cancellableImportedLeaseIDs, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const claimLeaseParties = `-- name: ClaimLeaseParties :exec
@@ -1210,6 +1266,19 @@ func (q *Queries) LeaseNoticeGiven(ctx context.Context, leaseID uuid.UUID) (bool
 	return column_1, err
 }
 
+const leasePaidTotal = `-- name: LeasePaidTotal :one
+SELECT coalesce(sum(paid_amount), 0)::bigint FROM obligation_splits WHERE lease_id = $1
+`
+
+// Everything recorded as paid on the lease's shares. Cancelling an import
+// needs zero: a paid share has ledger and event entries that must stay.
+func (q *Queries) LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, leasePaidTotal, leaseID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const linkedBankConnections = `-- name: LinkedBankConnections :many
 SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at FROM bank_connections WHERE status = 'linked' ORDER BY last_synced_at NULLS FIRST LIMIT 200
 `
@@ -2053,6 +2122,79 @@ func (q *Queries) OpenSplitsForSymbol(ctx context.Context, arg OpenSplitsForSymb
 	return items, nil
 }
 
+const orgLeasesBySymbol = `-- name: OrgLeasesBySymbol :many
+SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id FROM leases WHERE org_id = $1 AND state <> 'cancelled'
+  AND coalesce(variable_symbol, code::text) = $2::text
+ORDER BY code
+`
+
+type OrgLeasesBySymbolParams struct {
+	OrgID  uuid.UUID `json:"org_id"`
+	Symbol string    `json:"symbol"`
+}
+
+// System context (terractl): leases of an organization that are not cancelled
+// and are paid with this variable symbol (their own symbol or their code).
+func (q *Queries) OrgLeasesBySymbol(ctx context.Context, arg OrgLeasesBySymbolParams) ([]Lease, error) {
+	rows, err := q.db.Query(ctx, orgLeasesBySymbol, arg.OrgID, arg.Symbol)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Lease{}
+	for rows.Next() {
+		var i Lease
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ListingID,
+			&i.ApplicationID,
+			&i.Code,
+			&i.JurisdictionCode,
+			&i.Currency,
+			&i.State,
+			&i.Template,
+			&i.TemplateVersion,
+			&i.PropertyAddress,
+			&i.UnitLabel,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.RentAmount,
+			&i.ServicesAmount,
+			&i.DepositAmount,
+			&i.DueDay,
+			&i.NoticeMonths,
+			&i.PayeeIban,
+			&i.PayeeName,
+			&i.Clauses,
+			&i.Terms,
+			&i.ChangeRequest,
+			&i.NoticeOn,
+			&i.WorkflowID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SignedAt,
+			&i.UnitID,
+			&i.AdminPath,
+			&i.Lat,
+			&i.Lng,
+			&i.Origin,
+			&i.CutoverOn,
+			&i.VariableSymbol,
+			&i.DepositHeld,
+			&i.ContractMediaID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const organizationsByName = `-- name: OrganizationsByName :many
 SELECT id, kind, name, registration_no, vat_no, jurisdiction_code, personal_owner_id, created_at, updated_at, deleted_at FROM organizations WHERE lower(name) = lower($1::text) AND deleted_at IS NULL ORDER BY created_at
 `
@@ -2146,6 +2288,39 @@ func (q *Queries) OverdueSplitsForReminder(ctx context.Context, arg OverdueSplit
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseLeaseTransactions = `-- name: ReleaseLeaseTransactions :execrows
+UPDATE bank_transactions t SET match_status = 'unmatched', split_id = NULL, match_note = 'the suggested lease was cancelled'
+WHERE t.match_status = 'suggested'
+  AND t.split_id IN (SELECT s.id FROM obligation_splits s WHERE s.lease_id = $1)
+`
+
+// Bank transactions suggested for a share of the lease are unmatched again
+// (a new import of the lease can match them on the next sync or by hand).
+func (q *Queries) ReleaseLeaseTransactions(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseLeaseTransactions, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reverseLeaseLedger = `-- name: ReverseLeaseLedger :execrows
+INSERT INTO ledger_entries (lease_id, org_id, posting_id, account, party_id, split_id, amount, memo, booked_on)
+SELECT e.lease_id, e.org_id, md5(e.posting_id::text || ':cancelled')::uuid, e.account, e.party_id, e.split_id, -e.amount,
+  'cancelled: ' || e.memo, e.booked_on
+FROM ledger_entries e WHERE e.lease_id = $1
+`
+
+// The ledger is append-only: every posting of the lease gets a mirror posting
+// on the same day, so the balances are zero at any date.
+func (q *Queries) ReverseLeaseLedger(ctx context.Context, leaseID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, reverseLeaseLedger, leaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setBankConnectionLinked = `-- name: SetBankConnectionLinked :exec

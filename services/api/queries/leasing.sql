@@ -323,6 +323,50 @@ VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
 UPDATE lease_parties SET email = sqlc.arg(email), invited_at = now()
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND role <> 'landlord' AND user_id IS NULL;
 
+-- name: LeasePaidTotal :one
+-- Everything recorded as paid on the lease's shares. Cancelling an import
+-- needs zero: a paid share has ledger and event entries that must stay.
+SELECT coalesce(sum(paid_amount), 0)::bigint FROM obligation_splits WHERE lease_id = $1;
+
+-- name: CancelImportedLease :execrows
+-- A wrongly imported, still running lease becomes cancelled (system context,
+-- after the landlord's access was checked); its variable symbol is free again.
+UPDATE leases SET state = 'cancelled'
+WHERE id = $1 AND origin = 'imported' AND state IN ('signed', 'active', 'notice_given');
+
+-- name: CancelLeaseObligations :execrows
+UPDATE payment_obligations SET status = 'cancelled' WHERE lease_id = $1 AND status = 'open';
+
+-- name: ReverseLeaseLedger :execrows
+-- The ledger is append-only: every posting of the lease gets a mirror posting
+-- on the same day, so the balances are zero at any date.
+INSERT INTO ledger_entries (lease_id, org_id, posting_id, account, party_id, split_id, amount, memo, booked_on)
+SELECT e.lease_id, e.org_id, md5(e.posting_id::text || ':cancelled')::uuid, e.account, e.party_id, e.split_id, -e.amount,
+  'cancelled: ' || e.memo, e.booked_on
+FROM ledger_entries e WHERE e.lease_id = $1;
+
+-- name: ReleaseLeaseTransactions :execrows
+-- Bank transactions suggested for a share of the lease are unmatched again
+-- (a new import of the lease can match them on the next sync or by hand).
+UPDATE bank_transactions t SET match_status = 'unmatched', split_id = NULL, match_note = 'the suggested lease was cancelled'
+WHERE t.match_status = 'suggested'
+  AND t.split_id IN (SELECT s.id FROM obligation_splits s WHERE s.lease_id = $1);
+
+-- name: OrgLeasesBySymbol :many
+-- System context (terractl): leases of an organization that are not cancelled
+-- and are paid with this variable symbol (their own symbol or their code).
+SELECT * FROM leases WHERE org_id = sqlc.arg(org_id) AND state <> 'cancelled'
+  AND coalesce(variable_symbol, code::text) = sqlc.arg(symbol)::text
+ORDER BY code;
+
+-- name: CancellableImportedLeaseIDs :many
+-- System context (terractl): running imported leases of an organization
+-- without any recorded payment, in import order.
+SELECT l.id FROM leases l
+WHERE l.org_id = $1 AND l.origin = 'imported' AND l.state IN ('signed', 'active', 'notice_given')
+  AND NOT EXISTS (SELECT 1 FROM obligation_splits s WHERE s.lease_id = l.id AND s.paid_amount > 0)
+ORDER BY l.code;
+
 -- name: SetLeaseContractScan :exec
 UPDATE leases SET contract_media_id = $2 WHERE id = $1;
 
