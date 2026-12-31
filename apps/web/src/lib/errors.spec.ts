@@ -41,6 +41,13 @@ describe('errorMessage', () => {
 		);
 	});
 
+	it('translates the codes of a cancelled import', () => {
+		expect(errorMessage(problem(409, 'lease_has_payments'))).toBe(m.err_lease_has_payments());
+		expect(errorMessage(problem(422, 'cancel_reason_required'))).toBe(
+			m.err_cancel_reason_required()
+		);
+	});
+
 	it('falls back by status, then to the generic message', () => {
 		expect(errorMessage(problem(503, 'something_new'))).toBe(m.err_unavailable());
 		expect(errorMessage(problem(404))).toBe(m.err_not_found());

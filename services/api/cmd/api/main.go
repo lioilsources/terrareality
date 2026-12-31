@@ -141,7 +141,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpx.Metrics(metrics)(api.NewRouter(
-			api.NewServer(pool, checker, api.Services{Account: accounts, Orgs: orgs, IDP: deps.IDP, Listings: listings, Engine: &search.Engine{Pool: pool}, Chat: chat, Messages: messages, Applications: apps, Leases: leases, Portfolio: app.Portfolio(deps, pool), Billing: bill.Service, VAPIDPublicKey: deps.WebPush.VAPIDPublic(), Flags: fl, StaffRequireMFA: cfg.StaffRequireMFA, RateBurst: cfg.RateBurst}),
+			api.NewServer(pool, checker, api.Services{Account: accounts, Orgs: orgs, IDP: deps.IDP, Listings: listings, Engine: &search.Engine{Pool: pool}, Chat: chat, Messages: messages, Applications: apps, Leases: leases, Portfolio: app.Portfolio(deps, pool, fl), Billing: bill.Service, VAPIDPublicKey: deps.WebPush.VAPIDPublic(), Flags: fl, StaffRequireMFA: cfg.StaffRequireMFA, RateBurst: cfg.RateBurst}),
 			api.RouterConfig{Log: log, CORSOrigins: cfg.CORSOrigins, TrustedProxies: trusted,
 				Sessions: dbq.New(pool), SessionTTL: accounts.TTL, SessionMaxAge: cfg.SessionMaxAge, HSTS: cfg.HSTS, MockIdP: deps.MockIdP, DevBank: devBank(cfg, leases, mockBank),
 				DevLeases: devLeases(cfg, leases), MockStripe: bill.MockStripe, MockRevolut: bill.MockRevolut,

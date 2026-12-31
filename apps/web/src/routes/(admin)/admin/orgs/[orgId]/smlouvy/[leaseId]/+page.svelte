@@ -23,9 +23,13 @@
 	const imported = $derived(l.origin === 'imported');
 	// An imported lease was signed on paper: no drafting, proposal or signing here.
 	const editable = $derived(!imported && (l.state === 'draft' || l.state === 'negotiating'));
-	// Errors of the scan and invite forms are shown next to them.
+	// Errors of the scan, invite and cancel forms are shown next to them.
 	const local = $derived(
-		!!form && ('noticeError' in form || 'scanError' in form || 'inviteError' in form)
+		!!form &&
+			('noticeError' in form ||
+				'scanError' in form ||
+				'inviteError' in form ||
+				'cancelImportError' in form)
 	);
 	const values = $derived({
 		template: l.template,
@@ -108,6 +112,9 @@
 					? [form.inviteError, form.error]
 					: null}
 				invited={form && 'invited' in form ? form.invited : null}
+				cancelError={form && 'cancelImportError' in form ? form.error : null}
+				cancelled={!!form && 'importCancelled' in form}
+				importHref={localizeHref(`/admin/orgs/${params.orgId}/smlouvy/existujici`)}
 			/>
 		{/if}
 		{#if !imported && l.state === 'proposed' && me && !me.signed_at}

@@ -49,3 +49,24 @@ apps/web/src/lib/paraglide/
 infra/nas/data/
 infra/nas/cloudflared/
 infra/nas/site-dist/
+# devconv:start
+*.p8
+*.p12
+*.jks
+key.properties
+.claude/settings.local.json
+CLAUDE.local.md
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+lib/**/secrets.dart
+bin/
+*.test
+*.out
+# devconv:end
+
+# Local workspace with a platform kit checkout (ADR 0013)
+services/api/go.work
+services/api/go.work.sum
+# iOS signing team stays local; CI passes IOS_TEAM_ID
+apps/mobile/ios/Flutter/Team.xcconfig

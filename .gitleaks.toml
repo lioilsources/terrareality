@@ -1,0 +1,17 @@
+# The OpenAPI spec embedded in services/api/internal/api/gen/api.gen.go is gzipped base64, split into
+# 80-character string literals, and looks like API keys. Matched by line shape, because the pre-commit
+# hook scans a diff on stdin and has no file names.
+title = "terrareality gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "embedded OpenAPI spec"
+regexTarget = "line"
+regexes = ['''"[A-Za-z0-9+/=]{80}",''']
+
+[[allowlists]]
+description = "go.sum checksums"
+regexTarget = "line"
+regexes = ['''[a-z0-9./-]+ v[^ ]+ h1:[A-Za-z0-9+/=]{20,44}''']

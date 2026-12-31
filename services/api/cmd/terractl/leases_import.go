@@ -21,7 +21,9 @@ import (
 	platformdb "github.com/terrareality/terrareality/services/api/internal/platform/db"
 )
 
-const leasesUsage = "usage: terractl leases import --org <org-id-or-name> --csv <file> [--dry-run]"
+const leasesUsage = "usage: terractl leases import --org <org-id-or-name> --csv <file> [--dry-run]" +
+	" | leases synth [--count 60] [--seed 1] [--cutover YYYY-MM-DD] [--payee-iban i] [--payee-name n] [--first-vs n] [--out file]" +
+	" | leases cancel-import --org <org-id-or-name> (--lease <id-or-variable-symbol>[,...] | --all) --reason <text> [--dry-run]"
 
 // leasesCmd implements
 //
@@ -35,6 +37,9 @@ const leasesUsage = "usage: terractl leases import --org <org-id-or-name> --csv 
 // is its owner, events and the audit record say "terractl". Imported
 // tenants are not contacted (docs/runbooks/seed-praha.md).
 func leasesCmd(ctx context.Context, pool *pgxpool.Pool, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "cancel-import" {
+		return cancelImportCmd(ctx, pool, args[1:], out)
+	}
 	if len(args) == 0 || args[0] != "import" {
 		return errors.New(leasesUsage)
 	}

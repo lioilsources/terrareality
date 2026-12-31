@@ -128,7 +128,7 @@ type Config struct {
 	// Leasing (M6).
 	TypstBin          string // typst binary for lease documents
 	TemplatesReviewed bool   // lawyer reviewed the templates: no DRAFT watermark
-	BankProvider      string // mock | gocardless
+	BankProvider      string // mock | gocardless | off (statement files only, allowed in every environment)
 	GoCardlessID      string
 	GoCardlessKey     string
 
@@ -266,7 +266,10 @@ func Load() (Config, error) {
 	// Feature flag defaults: comma list, "-name" turns a default off. Rows in
 	// the feature_flags table (backoffice) override these (internal/flags).
 	c.Flags = map[string]bool{"ai.attributes": true, "ai.text": true, "ai.vision": true, "ai.cloud_fallback": false, "ai.moderation": true, "ai.applications": true,
-		"payments.revolut": devLike} // on in dev/test; staging/prod switch it on in the backoffice
+		"payments.revolut": devLike, // on in dev/test; staging/prod switch it on in the backoffice
+		// The lease risk score: on in dev/test, off elsewhere (the pilot runs
+		// without it); switched on in the backoffice or with FEATURE_FLAGS.
+		"portfolio.risk": devLike}
 	for _, f := range splitList(get("FEATURE_FLAGS", "")) {
 		if strings.HasPrefix(f, "-") {
 			c.Flags[f[1:]] = false
@@ -359,6 +362,11 @@ func Load() (Config, error) {
 	if c.CentrifugoURL != "" && c.CentrifugoTokenSecret == "" {
 		return c, fmt.Errorf("CENTRIFUGO_TOKEN_SECRET is required with CENTRIFUGO_API_URL")
 	}
+	switch c.BankProvider {
+	case "mock", "gocardless", "off":
+	default:
+		return c, fmt.Errorf("BANK_PROVIDER must be mock|gocardless|off, got %q", c.BankProvider)
+	}
 	if c.BankProvider == "mock" && c.Env == "prod" {
 		return c, fmt.Errorf("BANK_PROVIDER=mock is not allowed in prod")
 	}
@@ -395,6 +403,11 @@ func Load() (Config, error) {
 	if c.PhoneVerification && !devLike {
 		// mock mails the code to a fake inbox, log drops it: neither verifies a phone.
 		return c, fmt.Errorf("PHONE_VERIFICATION needs a real SMS provider in %s (SMS_PROVIDER=%s)", c.Env, c.SMSProvider)
+	}
+	// Without a relay the stack runs, but invitations, sign-in links and
+	// reminders are only logged (app.Email).
+	if c.SMTPAddr == "" && !devLike {
+		c.Warnings = append(c.Warnings, "SMTP_ADDR is empty: e-mails are logged, not delivered (no invitation or sign-in link reaches anyone)")
 	}
 	// Dev defaults that are unsafe on a public host: refused in prod, reported
 	// on staging (NAS) which runs on them today.

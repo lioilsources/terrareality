@@ -19,6 +19,7 @@ func staging(t *testing.T) {
 	t.Setenv("SMS_PROVIDER", "")
 	t.Setenv("OIDC_REDIRECT_ALLOWLIST", "")
 	t.Setenv("CENTRIFUGO_API_URL", "")
+	t.Setenv("SMTP_ADDR", "smtp.example.cz:587")
 }
 
 func TestSessionMaxAgeDefaultsToLongestTTL(t *testing.T) {
@@ -125,5 +126,65 @@ func TestImgproxyURLTTL(t *testing.T) {
 	t.Setenv("IMGPROXY_URL_TTL", "-1h")
 	if _, err = Load(); err == nil {
 		t.Fatal("negative ttl accepted")
+	}
+}
+
+// BANK_PROVIDER=off (no open banking, statement files only) is the one bank
+// setting every environment accepts without credentials, prod included;
+// prod still refuses the mock, and a mistyped provider is an error instead
+// of silently becoming the mock.
+// A stack without a mail relay loads (the first deploy of the NAS profile
+// prod runs like that) and says so in the warnings; dev and test stay quiet.
+func TestNoMailRelayIsReported(t *testing.T) {
+	staging(t)
+	t.Setenv("BANK_PROVIDER", "off")
+	t.Setenv("SMTP_ADDR", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("staging without SMTP_ADDR: %v", err)
+	}
+	if c.SMTPAddr != "" || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "SMTP_ADDR") {
+		t.Fatalf("staging without SMTP_ADDR: warnings %v", c.Warnings)
+	}
+	t.Setenv("SMTP_ADDR", "smtp.example.cz:587")
+	if c, err = Load(); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("staging with SMTP_ADDR: warnings %v, %v", c.Warnings, err)
+	}
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("SMTP_ADDR", "")
+	if c, err = Load(); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("test without SMTP_ADDR: warnings %v, %v", c.Warnings, err)
+	}
+}
+
+func TestBankProviderOff(t *testing.T) {
+	staging(t)
+	t.Setenv("GOCARDLESS_SECRET_ID", "")
+	t.Setenv("BANK_PROVIDER", "off")
+	c, err := Load()
+	if err != nil || c.BankProvider != "off" {
+		t.Fatalf("staging with BANK_PROVIDER=off: %q, %v", c.BankProvider, err)
+	}
+	t.Setenv("BANK_PROVIDER", "of")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER") {
+		t.Fatalf("unknown bank provider: %v", err)
+	}
+
+	t.Setenv("APP_ENV", "prod")
+	t.Setenv("STRIPE_SECRET_KEY", "sk_live_x")
+	t.Setenv("STRIPE_WEBHOOK_SECRET", "whsec_live")
+	t.Setenv("STRIPE_MODE", "live")
+	t.Setenv("REVOLUT_MODE", "live")
+	t.Setenv("BANK_PROVIDER", "off")
+	if c, err = Load(); err != nil || c.BankProvider != "off" {
+		t.Fatalf("prod with BANK_PROVIDER=off: %q, %v", c.BankProvider, err)
+	}
+	t.Setenv("BANK_PROVIDER", "mock")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER=mock") {
+		t.Fatalf("prod with the mock bank: %v", err)
+	}
+	t.Setenv("BANK_PROVIDER", "nordigen")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "BANK_PROVIDER must be") {
+		t.Fatalf("prod with an unknown bank provider: %v", err)
 	}
 }

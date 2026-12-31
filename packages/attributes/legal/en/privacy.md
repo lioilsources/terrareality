@@ -33,7 +33,8 @@ AI suggestions (texts, attributes from photos, summaries, moderation hints) are 
 
 | Recipient | Role | Purpose | Location |
 | --- | --- | --- | --- |
-| Hetzner Online GmbH | processor | hosting, database, backups, photo storage | EU (DE/FI) |
+| Operator's own server | operator itself | hosting, database, backups, photo storage | CZ |
+| Cloudflare, Inc. (Cloudflare Tunnel) | processor [confirm, see Q-GDPR-11] | carrying traffic between the user and the server, TLS termination | EU/US [confirm transfer tool] |
 | Operator's own DGX Spark server | operator itself | AI computation | CZ |
 | Bankovní identita, a.s. (BankID) | separate controller / processor [confirm] | identity verification, signing | CZ |
 | GoCardless (Bank Account Data) | processor | reading landlord transactions (AIS) | EU/UK [confirm] |

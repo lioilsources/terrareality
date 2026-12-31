@@ -101,6 +101,25 @@ type ImportInput struct {
 	CutoverOn      *time.Time // nil: DefaultCutover
 	DepositHeld    bool       // the landlord holds the deposit already
 	VariableSymbol string     // the tenants' existing symbol ("" = the lease code)
+	TenantLocale   string     // language of messages to the tenants ("" = the organization's)
+}
+
+// localePtr is the stored form of an optional language ("" = not set).
+func localePtr(l string) *string {
+	if l == "" {
+		return nil
+	}
+	return &l
+}
+
+// tenantLocale is the language of a message to a tenant of the lease who
+// has no account (an account has its own): the lease's, else the
+// organization's, cs when neither can be read.
+func tenantLocale(ctx context.Context, q *db.Queries, leaseID uuid.UUID) string {
+	if l, err := q.LeaseTenantLocale(ctx, leaseID); err == nil && org.ValidLocale(l) {
+		return l
+	}
+	return "cs"
 }
 
 // DefaultCutover is the first day of the month after today, or the start
@@ -126,6 +145,10 @@ func ValidateImport(in *ImportInput, depositMaxMonths int32, today time.Time) er
 	in.Lease.PropertyAddress = strings.TrimSpace(in.Lease.PropertyAddress)
 	if in.Lease.PropertyAddress == "" {
 		return invalid("address_required", "enter the address of the flat")
+	}
+	in.TenantLocale = strings.ToLower(strings.TrimSpace(in.TenantLocale))
+	if in.TenantLocale != "" && !org.ValidLocale(in.TenantLocale) {
+		return invalid("invalid_locale", "the language of the tenants must be cs or en")
 	}
 	if len(in.Parties) == 0 {
 		return invalid("tenant_required", "add at least one tenant")
@@ -326,7 +349,7 @@ func (s *Service) importLease(ctx context.Context, q *db.Queries, tx pgx.Tx, jur
 		EndsOn: date(in.Lease.EndsOn), RentAmount: in.Lease.Rent, ServicesAmount: in.Lease.Services,
 		DepositAmount: in.Lease.Deposit, DueDay: in.Lease.DueDay, NoticeMonths: in.Lease.NoticeMonths,
 		PayeeIban: in.Lease.PayeeIBAN, PayeeName: in.Lease.PayeeName, CreatedBy: actor, CutoverOn: date(&cut),
-		VariableSymbol: vs, DepositHeld: in.DepositHeld})
+		VariableSymbol: vs, DepositHeld: in.DepositHeld, TenantLocale: localePtr(in.TenantLocale)})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "leases_org_variable_symbol" {
 		return uuid.Nil, errSymbolTaken(in.VariableSymbol)
@@ -404,14 +427,150 @@ func (s *Service) importLease(ctx context.Context, q *db.Queries, tx pgx.Tx, jur
 }
 
 // ---------------------------------------------------------------------------
+// Cancelling a wrong import.
+
+// MaxCancelReason limits the reason of a cancelled import.
+const MaxCancelReason = 500
+
+var errHasPayments = apperr.Conflict("lease_has_payments",
+	"payments were recorded on this lease; it cannot be cancelled, end it with a notice instead")
+
+// ImportCancellable reports whether a lease is a running import; together
+// with no recorded payment it can be cancelled (CancelImport).
+func ImportCancellable(l db.Lease) bool {
+	return l.Origin == OriginImported && Running(l.State)
+}
+
+// CancelImport cancels a wrongly imported lease so that it can be imported
+// again: the cutover, the variable symbol and the terms of an import cannot
+// be edited. Only a running imported lease without any recorded payment can
+// be cancelled. Its open obligations are cancelled, every ledger posting is
+// mirrored (the ledger is append-only), payment suggestions pointing at it
+// are unmatched again, the risk score is dropped and the variable symbol is
+// free for the next import. The event log and the audit log keep who did it
+// and why; nobody is notified (tenants of an import that was a mistake
+// should not hear about it).
+func (s *Service) CancelImport(ctx context.Context, p *auth.Principal, orgID, leaseID uuid.UUID, reason string) error {
+	a, err := s.access(ctx, p, leaseID)
+	if err != nil {
+		return err
+	}
+	if !a.Landlord || a.Lease.OrgID != orgID {
+		return errNotFound
+	}
+	return s.system(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		_, err := s.cancelImport(ctx, q, a.Lease, &p.UserID, reason, "api")
+		return err
+	})
+}
+
+// CancelImportBatch cancels imported leases of an organization in one
+// system transaction (terractl leases cancel-import): all or nothing. The
+// event and the audit record name no user actor and say the operator did it.
+func (s *Service) CancelImportBatch(ctx context.Context, orgID uuid.UUID, leaseIDs []uuid.UUID, reason string, dryRun bool) ([]db.Lease, error) {
+	var out []db.Lease
+	err := s.system(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		for _, id := range leaseIDs {
+			l, err := q.GetLease(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && l.OrgID != orgID) {
+				return fmt.Errorf("lease %s: %w", id, errNotFound)
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := s.cancelImport(ctx, q, l, nil, reason, "terractl"); err != nil {
+				return fmt.Errorf("lease %d (%s %s): %w", l.Code, l.PropertyAddress, l.UnitLabel, err)
+			}
+			out = append(out, l)
+		}
+		if dryRun {
+			return errDryRun
+		}
+		return nil
+	})
+	if errors.Is(err, errDryRun) {
+		err = nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// cancelImport cancels one imported lease in the caller's system
+// transaction and returns how many obligations it cancelled. The lease row
+// is locked first, so a payment booked concurrently (applyPayment locks the
+// lease too) is either seen here or finds no open share afterwards.
+func (s *Service) cancelImport(ctx context.Context, q *db.Queries, l db.Lease, actor *uuid.UUID, reason, source string) (int64, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > MaxCancelReason {
+		return 0, invalid("cancel_reason_required", fmt.Sprintf("say why the import is cancelled (at most %d characters)", MaxCancelReason))
+	}
+	if _, err := q.LockLease(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	l, err := q.GetLease(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if l.Origin != OriginImported {
+		return 0, apperr.Conflict("lease_not_imported", "only a lease imported from a paper contract can be cancelled this way")
+	}
+	if !Running(l.State) {
+		return 0, apperr.Conflict("lease_not_active", "only a running lease can be cancelled")
+	}
+	paid, err := q.LeasePaidTotal(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if paid != 0 {
+		return 0, errHasPayments
+	}
+	n, err := q.CancelImportedLease(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		return 0, apperr.Conflict("lease_not_active", "only a running lease can be cancelled")
+	}
+	obligations, err := q.CancelLeaseObligations(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := q.ReverseLeaseLedger(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	released, err := q.ReleaseLeaseTransactions(ctx, l.ID)
+	if err != nil {
+		return 0, err
+	}
+	if err := q.ClearLeaseRisk(ctx, l.ID); err != nil {
+		return 0, err
+	}
+	data := map[string]any{"reason": reason, "source": source, "variable_symbol": VariableSymbol(l),
+		"obligations_cancelled": obligations, "transactions_released": released}
+	if _, err := appendEvent(ctx, q, l, "import_cancelled", actor, data); err != nil {
+		return 0, err
+	}
+	return obligations, audit.Record(ctx, q, audit.Event{OrgID: &l.OrgID, Entity: "lease", EntityID: &l.ID,
+		Action: "lease.cancel_import", ActorID: actor, Diff: map[string]any{"reason": reason, "source": source,
+			"variable_symbol": VariableSymbol(l), "obligations_cancelled": obligations}})
+}
+
+// ---------------------------------------------------------------------------
 // Inviting tenants of an imported lease.
 
 // InviteParty invites a tenant-side party of an imported lease to the
 // tenant portal: it stores the (corrected) e-mail, marks the party invited
 // and e-mails the link. The party is linked to an account only when its
 // holder signs in with this verified address (ClaimLeaseParties); until
-// then the tenant gets no reminders.
-func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, leaseID, partyID uuid.UUID, email string) error {
+// then the tenant gets no reminders. The invitation is written in locale
+// when the landlord chose one (it becomes the language of the lease), else
+// in the language of the lease, else in the organization's (tenantLocale).
+func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, leaseID, partyID uuid.UUID, email, locale string) error {
+	if locale != "" && !org.ValidLocale(locale) {
+		return invalid("invalid_locale", "the language must be cs or en")
+	}
 	a, err := s.access(ctx, p, leaseID)
 	if err != nil {
 		return err
@@ -456,8 +615,17 @@ func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, lea
 		if n == 0 {
 			return apperr.Conflict("party_linked", "this tenant already uses the tenant portal")
 		}
+		if locale != "" && (a.Lease.TenantLocale == nil || *a.Lease.TenantLocale != locale) {
+			if err := q.SetLeaseTenantLocale(ctx, db.SetLeaseTenantLocaleParams{ID: leaseID, TenantLocale: &locale}); err != nil {
+				return err
+			}
+		}
+		lang, err := q.LeaseTenantLocale(ctx, leaseID)
+		if err != nil {
+			return err
+		}
 		if _, err := appendEvent(ctx, q, a.Lease, "party_invited", &p.UserID, map[string]any{"party_id": partyID,
-			"role": party.Role}); err != nil {
+			"role": party.Role, "locale": lang}); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, q, audit.Event{OrgID: &orgID, Entity: "lease", EntityID: &leaseID,
@@ -471,7 +639,7 @@ func (s *Service) InviteParty(ctx context.Context, p *auth.Principal, orgID, lea
 		if err := platformdb.Elevate(ctx, tx); err != nil {
 			return err
 		}
-		m, err := s.Mail.Render(notify.Email, email, "cs", "lease_invitation", map[string]any{"Name": party.Name,
+		m, err := s.Mail.Render(notify.Email, email, lang, "lease_invitation", map[string]any{"Name": party.Name,
 			"Landlord": a.Lease.PayeeName, "Address": a.Lease.PropertyAddress, "Email": email,
 			"Link": s.WebBaseURL + "/smlouvy/" + leaseID.String()})
 		if err != nil {

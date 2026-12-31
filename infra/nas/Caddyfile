@@ -66,7 +66,7 @@
 	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
 }
 
-# Android App Links + iOS Universal Links for the mobile app (cz.terrareality.terrareality) on the
+# Android App Links + iOS Universal Links for the mobile app (com.ol1n.terrareality) on the
 # site and app hosts (docs/runbooks/launch.md section 8). The templates live in
 # apps/web/static/.well-known (mounted at /srv/app-links/.well-known) and are rendered with the
 # Caddy env APPLE_TEAM_ID and ANDROID_CERT_SHA256 (comma-separated SHA-256 fingerprints: Play app

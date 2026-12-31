@@ -11,6 +11,9 @@
 
 	let { data, form }: PageProps = $props();
 	const me = $derived(data.me);
+	// Off while the instance has no SMS gateway (PHONE_VERIFICATION=false):
+	// the card then shows at most a number verified earlier, without a form.
+	const phoneEnabled = $derived(me.phone_verification_enabled === true);
 </script>
 
 <div class="grid gap-6 md:grid-cols-2">
@@ -61,38 +64,42 @@
 		{/if}
 	</Card>
 
-	<Card title={m.phone_title()}>
-		{#if me.phone_verified && !form?.phoneSent}
-			<p class="text-sm" data-testid="phone-verified">
-				{m.phone_verified({ phone: me.phone ?? '' })}
-			</p>
-		{/if}
-		{#if form?.phoneError}<div class="mb-3"><Alert kind="error">{form.phoneError}</Alert></div>{/if}
-		{#if form?.phoneSent}
-			<form method="POST" action="?/phoneVerify" use:enhance class="grid gap-4">
-				<Alert kind="info">{m.phone_sent()}</Alert>
-				<Field
-					label={m.field_code()}
-					name="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					required
-				/>
-				<Button type="submit">{m.phone_verify()}</Button>
-			</form>
-		{:else}
-			<form method="POST" action="?/phone" use:enhance class="mt-3 grid gap-4">
-				<Field
-					label={m.field_phone()}
-					name="phone"
-					type="tel"
-					autocomplete="tel"
-					placeholder="+420 601 234 567"
-					required
-					value={form?.phone ?? ''}
-				/>
-				<Button type="submit" variant="secondary">{m.phone_send()}</Button>
-			</form>
-		{/if}
-	</Card>
+	{#if phoneEnabled || me.phone_verified}
+		<Card title={m.phone_title()} testid="phone-card">
+			{#if me.phone_verified && !form?.phoneSent}
+				<p class="text-sm" data-testid="phone-verified">
+					{m.phone_verified({ phone: me.phone ?? '' })}
+				</p>
+			{/if}
+			{#if form?.phoneError}<div class="mb-3">
+					<Alert kind="error">{form.phoneError}</Alert>
+				</div>{/if}
+			{#if phoneEnabled && form?.phoneSent}
+				<form method="POST" action="?/phoneVerify" use:enhance class="grid gap-4">
+					<Alert kind="info">{m.phone_sent()}</Alert>
+					<Field
+						label={m.field_code()}
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						required
+					/>
+					<Button type="submit">{m.phone_verify()}</Button>
+				</form>
+			{:else if phoneEnabled}
+				<form method="POST" action="?/phone" use:enhance class="mt-3 grid gap-4">
+					<Field
+						label={m.field_phone()}
+						name="phone"
+						type="tel"
+						autocomplete="tel"
+						placeholder="+420 601 234 567"
+						required
+						value={form?.phone ?? ''}
+					/>
+					<Button type="submit" variant="secondary">{m.phone_send()}</Button>
+				</form>
+			{/if}
+		</Card>
+	{/if}
 </div>

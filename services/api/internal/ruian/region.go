@@ -1,95 +1,118 @@
 package ruian
 
 import (
-	"bytes"
 	"context"
-	_ "embed"
+	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
-	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/terrareality/terrareality/services/api/internal/db"
 )
 
-// PrahaSample is a synthetic offline sample for the Praha launch region: two
-// address points in each of Praha 1–22 and in the surrounding municipalities
-// (realistic format, approximate S-JTSK coordinates, ids 98000001+).
-//
-//go:embed testdata/praha.csv
-var PrahaSample []byte
+// Whole is the --region value of the whole register (every municipality of
+// the Czech Republic).
+const Whole = "cz"
 
-// OfficialAddressesURL is the ČÚZK open-data download of all address points
-// ("Adresní místa", CSV, one file per municipality, windows-1250). The date in
-// the file name is the last day of the previous month; see docs/runbooks/seed-praha.md.
-const OfficialAddressesURL = "https://vdp.cuzk.cz/vymenny_format/csv/%s_OB_ADR_csv.zip"
+// KrajPrefix starts a --region value that names one region (kraj) of the
+// imported administrative units by its code, slug or name: "kraj:K27",
+// "kraj:stredocesky-kraj", "kraj:Středočeský kraj".
+const KrajPrefix = "kraj:"
 
-// Region is a launch region: the municipalities whose addresses are imported.
-type Region struct {
-	Name           string
-	Municipalities map[int32]string // RÚIAN municipality code -> name
-	Sample         []byte
+// Resolve returns the region a --region value names: a built-in launch region
+// (Regions), the whole country (no municipality list, everything is kept) or
+// one kraj, whose municipalities are read from admin_units. A kraj therefore
+// needs the boundaries imported first.
+func Resolve(ctx context.Context, q *db.Queries, ref string) (Region, error) {
+	if r, ok := Regions[ref]; ok {
+		return r, nil
+	}
+	if ref == Whole {
+		return Region{Name: "Česká republika"}, nil
+	}
+	name, ok := strings.CutPrefix(ref, KrajPrefix)
+	name = strings.TrimSpace(name)
+	if !ok || name == "" {
+		return Region{}, fmt.Errorf("unknown region %q (known: %s)", ref, Known())
+	}
+	unit, err := q.FindRegionUnit(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Region{}, fmt.Errorf("no kraj %q among the administrative units: import the boundaries first (--boundaries), then name it by code, slug or name", name)
+	}
+	if err != nil {
+		return Region{}, err
+	}
+	rows, err := q.MunicipalitiesOfUnit(ctx, unit.Path)
+	if err != nil {
+		return Region{}, err
+	}
+	r := Region{Name: unit.Name, Municipalities: map[int32]string{}}
+	for _, m := range rows {
+		// The code of a municipality unit is its RÚIAN code; synthetic keys are not municipalities of the register.
+		if code, err := strconv.ParseInt(m.Code, 10, 32); err == nil {
+			r.Municipalities[int32(code)] = m.Name
+		}
+	}
+	if len(r.Municipalities) == 0 {
+		return Region{}, fmt.Errorf("kraj %s has no municipalities among the administrative units", unit.Name)
+	}
+	return r, nil
 }
 
-// Regions known to `terractl import-ruian --region`.
-var Regions = map[string]Region{
-	"praha": {
-		Name: "Praha a okolí",
-		// Codes checked against the RÚIAN ST_UKSG export of 2026-09-30 (Obce layer); verify
-		// after the first real import: `terractl import-ruian` lists codes with no rows.
-		Municipalities: map[int32]string{
-			554782: "Praha",
-			538728: "Říčany",
-			538094: "Brandýs nad Labem-Stará Boleslav",
-			538957: "Úvaly",
-			538132: "Čelákovice",
-			539325: "Jesenice",
-			539139: "Černošice",
-			539627: "Roztoky",
-			539244: "Hostivice",
-			531723: "Rudná",
-			531057: "Beroun",
-			532053: "Kladno",
-			534676: "Mělník",
-		},
-		Sample: PrahaSample,
-	},
+// Known lists the accepted --region values, for messages.
+func Known() string {
+	keys := make([]string, 0, len(Regions)+2)
+	for k := range Regions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return strings.Join(append(keys, Whole, KrajPrefix+"<code, slug or name>"), ", ")
 }
 
-// Counter is a Keep for a region that also counts rows per municipality.
-type Counter struct {
+// Tally is the import filter of a region that also counts the municipalities
+// it kept. A region without a municipality list keeps everything.
+type Tally struct {
 	region Region
 	mu     sync.Mutex
-	rows   map[int32]int
+	seen   map[int32]bool
 }
 
-// NewCounter returns a filter for region r.
-func NewCounter(r Region) *Counter { return &Counter{region: r, rows: map[int32]int{}} }
+// NewTally returns the filter of region r.
+func NewTally(r Region) *Tally { return &Tally{region: r, seen: map[int32]bool{}} }
 
 // Keep implements the import filter.
-func (c *Counter) Keep(code int32) bool {
-	if _, ok := c.region.Municipalities[code]; !ok {
-		return false
+func (t *Tally) Keep(code int32) bool {
+	if t.region.Municipalities != nil {
+		if _, ok := t.region.Municipalities[code]; !ok {
+			return false
+		}
 	}
-	c.mu.Lock()
-	c.rows[code]++
-	c.mu.Unlock()
+	t.mu.Lock()
+	t.seen[code] = true
+	t.mu.Unlock()
 	return true
 }
 
-// Missing lists the region's municipalities that had no rows, sorted by name.
-func (c *Counter) Missing() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+// Municipalities is the number of municipalities the import met and kept.
+func (t *Tally) Municipalities() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.seen)
+}
+
+// Missing lists the region's municipalities the import did not meet, sorted
+// by name (nothing for the whole country, which has no list).
+func (t *Tally) Missing() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	var out []string
-	for code, name := range c.region.Municipalities {
-		if c.rows[code] == 0 {
+	for code, name := range t.region.Municipalities {
+		if !t.seen[code] {
 			out = append(out, fmt.Sprintf("%s (%d)", name, code))
 		}
 	}
@@ -97,60 +120,11 @@ func (c *Counter) Missing() []string {
 	return out
 }
 
-// Rows returns the number of rows seen for a municipality.
-func (c *Counter) Rows(code int32) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.rows[code]
-}
-
-var fileCode = regexp.MustCompile(`(?i)_OB_(\d+)_ADR\.csv$`)
-
-// FileMunicipalityCode extracts the municipality code from an official export
-// file name such as "20260930_OB_554782_ADR.csv".
-func FileMunicipalityCode(name string) (int32, bool) {
-	m := fileCode.FindStringSubmatch(filepath.Base(name))
-	if m == nil {
-		return 0, false
-	}
-	n, err := strconv.ParseInt(m[1], 10, 32)
-	return int32(n), err == nil
-}
-
-// ImportRegionSample imports the embedded offline sample of a region.
-func ImportRegionSample(ctx context.Context, pool *pgxpool.Pool, r Region, keep Keep) (int64, error) {
-	return ImportFiltered(ctx, pool, bytes.NewReader(r.Sample), keep)
-}
-
-// DefaultExportDate is the date stamp of the latest monthly export (last day of
-// the previous month).
-func DefaultExportDate(now time.Time) string {
-	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	return first.AddDate(0, 0, -1).Format("20060102")
-}
-
-// Download fetches url into a temporary file and returns its path; the caller removes it.
-func Download(ctx context.Context, client *http.Client, url string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download %s: %s", url, res.Status)
-	}
-	f, err := os.CreateTemp("", "ruian-*"+filepath.Ext(url))
-	if err != nil {
-		return "", err
-	}
-	if _, err := io.Copy(f, res.Body); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), f.Close()
+// Settle refreshes the planner statistics of the register after a bulk
+// import, without waiting for autovacuum; it needs the owner of the table.
+// The pending list of the trigram index needs no care: it is bounded by
+// gin_pending_list_limit and made no measurable difference to a query.
+func Settle(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, "ANALYZE ruian_places")
+	return err
 }

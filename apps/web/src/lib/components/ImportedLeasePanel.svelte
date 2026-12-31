@@ -10,8 +10,9 @@
 	import Card from '#lib/components/Card.svelte';
 
 	/**
-	 * Landlord side of a lease signed on paper: the contract scan and the
-	 * invitations of its tenants to the portal (they get no e-mails before).
+	 * Landlord side of a lease signed on paper: the contract scan, the
+	 * invitations of its tenants to the portal (they get no e-mails before)
+	 * and the cancellation of a wrong import that has no payment yet.
 	 */
 	let {
 		detail,
@@ -19,7 +20,10 @@
 		scanError = null,
 		scanned = false,
 		inviteError = null,
-		invited = null
+		invited = null,
+		cancelError = null,
+		cancelled = false,
+		importHref = ''
 	}: {
 		detail: components['schemas']['LeaseDetail'];
 		locale: string;
@@ -28,6 +32,11 @@
 		/** [party id, message] of a failed invitation. */
 		inviteError?: [string, string] | null;
 		invited?: string | null;
+		cancelError?: string | null;
+		/** The import was cancelled just now. */
+		cancelled?: boolean;
+		/** Where the lease is imported again. */
+		importHref?: string;
 	} = $props();
 	const tenants = $derived(detail.parties.filter((p) => p.role !== 'landlord'));
 	const canInvite = $derived(invitable(detail.lease.state));
@@ -106,6 +115,16 @@
 									class={field}
 								/></label
 							>
+							<label class="grid gap-1" title={m.lease_invite_language_hint()}
+								>{m.lease_invite_language()}<select name="locale" class={field}>
+									<option value="cs" selected={detail.tenant_locale === 'cs'}
+										>{m.lang_name_cs()}</option
+									>
+									<option value="en" selected={detail.tenant_locale === 'en'}
+										>{m.lang_name_en()}</option
+									>
+								</select></label
+							>
 							<Button type="submit" variant={p.invited_at ? 'secondary' : 'primary'}
 								>{p.invited_at ? m.lease_invite_resend() : m.lease_invite()}</Button
 							>
@@ -116,3 +135,34 @@
 		{/each}
 	</ul>
 </Card>
+
+{#if cancelled || detail.import_cancellable}
+	<Card title={m.lease_cancel_import_title()}>
+		<div class="grid gap-3 text-sm" data-testid="lease-cancel-import">
+			{#if cancelled}
+				<Alert kind="success">{m.lease_cancel_import_done()}</Alert>
+				{#if importHref}<p><a href={importHref}>{m.lease_cancel_import_again()}</a></p>{/if}
+			{:else}
+				<p class="text-[var(--muted)]">{m.lease_cancel_import_intro()}</p>
+				{#if cancelError}<Alert kind="error">{cancelError}</Alert>{/if}
+				<form method="POST" action="?/cancelImport" use:enhance class="grid gap-3">
+					<label class="grid gap-1"
+						>{m.lease_cancel_import_reason()}<textarea
+							name="reason"
+							required
+							maxlength="500"
+							rows="2"
+							class={field}></textarea></label
+					>
+					<label class="flex items-start gap-2">
+						<input type="checkbox" name="confirm" required class="mt-0.5" />
+						<span>{m.lease_cancel_import_confirm()}</span>
+					</label>
+					<div>
+						<Button type="submit" variant="danger">{m.lease_cancel_import_submit()}</Button>
+					</div>
+				</form>
+			{/if}
+		</div>
+	</Card>
+{/if}

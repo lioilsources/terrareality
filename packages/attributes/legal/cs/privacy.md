@@ -33,7 +33,8 @@ Návrhy AI (texty, atributy z fotografií, shrnutí, moderační upozornění) p
 
 | Příjemce | Role | Účel | Umístění |
 | --- | --- | --- | --- |
-| Hetzner Online GmbH | zpracovatel | hosting, databáze, zálohy, úložiště fotografií | EU (DE/FI) |
+| Provozovatel – vlastní server | provozovatel sám | hosting, databáze, zálohy, úložiště fotografií | ČR |
+| Cloudflare, Inc. (Cloudflare Tunnel) | zpracovatel [ověřit, viz Q-GDPR-11] | přenos provozu mezi uživatelem a serverem, zakončení TLS | EU/USA [ověřit nástroj předání] |
 | Provozovatel – vlastní server DGX Spark | provozovatel sám | výpočty AI | ČR |
 | Bankovní identita, a.s. (BankID) | samostatný správce / zpracovatel [ověřit] | ověření totožnosti, podpis | ČR |
 | GoCardless (Bank Account Data) | zpracovatel | čtení transakcí pronajímatele (AIS) | EU/UK [ověřit] |

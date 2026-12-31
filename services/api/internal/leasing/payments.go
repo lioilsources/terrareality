@@ -30,6 +30,10 @@ type Detail struct {
 	Documents  []db.LeaseDocument
 	Signatures []db.ListSignaturesRow
 	Debt       []db.DebtByPartyRow
+	Paid       int64 // everything recorded as paid on the lease's shares
+	// TenantLocale is the language of messages to the lease's tenants
+	// without an account: the lease's own, else the organization's.
+	TenantLocale string
 }
 
 // Get returns a lease the caller can see.
@@ -53,7 +57,13 @@ func (s *Service) Get(ctx context.Context, p *auth.Principal, id uuid.UUID) (Det
 			}
 		}
 		today := s.now()
-		d.Debt, err = q.DebtByParty(ctx, db.DebtByPartyParams{AsOf: date(&today), LeaseID: id})
+		if d.Debt, err = q.DebtByParty(ctx, db.DebtByPartyParams{AsOf: date(&today), LeaseID: id}); err != nil {
+			return err
+		}
+		if d.Paid, err = q.LeasePaidTotal(ctx, id); err != nil {
+			return err
+		}
+		d.TenantLocale, err = q.LeaseTenantLocale(ctx, id)
 		return err
 	})
 	return d, err
@@ -489,10 +499,19 @@ func (s *Service) ConfirmSettlement(ctx context.Context, p *auth.Principal, id u
 // ---------------------------------------------------------------------------
 // Bank connections and matching.
 
+// errBankLinkingDisabled answers linking on an instance without an
+// open-banking provider (BANK_PROVIDER=off, Service.Bank nil).
+var errBankLinkingDisabled = apperr.Conflict("bank_linking_disabled", "linking a bank account is switched off; add the account by its IBAN and upload statement files")
+
+// BankLinking reports whether an open-banking provider is configured.
+// Without one accounts are added by IBAN (ProviderFile) and fed by statement
+// files only.
+func (s *Service) BankLinking() bool { return s.Bank != nil }
+
 // ConnectBank starts linking the landlord's account. The mock links at once.
 func (s *Service) ConnectBank(ctx context.Context, p *auth.Principal, orgID uuid.UUID, institution, redirect string) (db.BankConnection, string, error) {
 	if s.Bank == nil {
-		return db.BankConnection{}, "", apperr.Unprocessable("bank_unavailable", "bank connections are not configured")
+		return db.BankConnection{}, "", errBankLinkingDisabled
 	}
 	var conn db.BankConnection
 	err := s.asUser(ctx, p, func(q *db.Queries, _ pgx.Tx) error {
@@ -523,6 +542,9 @@ func (s *Service) ConnectBank(ctx context.Context, p *auth.Principal, orgID uuid
 
 // FinishBank completes linking after the landlord returned from the bank.
 func (s *Service) FinishBank(ctx context.Context, p *auth.Principal, orgID, id uuid.UUID) (db.BankConnection, error) {
+	if s.Bank == nil {
+		return db.BankConnection{}, errBankLinkingDisabled
+	}
 	var conn db.BankConnection
 	err := s.asUser(ctx, p, func(q *db.Queries, _ pgx.Tx) error {
 		if _, err := org.Access(ctx, q, p.UserID, orgID, org.PermLeases); err != nil {
@@ -563,8 +585,13 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 	var res SyncResult
 	q := db.New(s.Pool)
 	conn, err := q.GetBankConnection(ctx, connID)
-	if err != nil || conn.Status != "linked" {
-		return res, err
+	if err != nil || conn.Status != "linked" || conn.Provider == ProviderFile {
+		return res, err // a file account is fed by statement files only
+	}
+	if s.Bank == nil {
+		// No open-banking provider (BANK_PROVIDER=off): a connection linked
+		// under an earlier provider is left as it is and not marked synced.
+		return res, nil
 	}
 	since := s.now().AddDate(0, 0, -90)
 	if conn.LastSyncedAt != nil {
@@ -577,24 +604,14 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 	for _, t := range txns {
 		var status string
 		err := s.system(ctx, func(q *db.Queries, tx pgx.Tx) error {
-			row, err := q.InsertBankTransaction(ctx, db.InsertBankTransactionParams{OrgID: conn.OrgID, ConnectionID: conn.ID,
-				ExternalID: t.ExternalID, BookedOn: date(&t.BookedOn), Amount: t.Amount, Currency: t.Currency,
-				VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol, CounterpartyName: t.CounterpartyName,
-				CounterpartyAccount: t.CounterpartyAccount, Remittance: t.Remittance})
-			if errors.Is(err, pgx.ErrNoRows) {
-				status = "seen"
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			status, err = s.match(ctx, q, tx, row)
+			var err error
+			_, status, err = s.ingest(ctx, q, tx, conn, t)
 			return err
 		})
 		if err != nil {
 			return res, err
 		}
-		if status == "seen" {
+		if status == statusSeen {
 			continue
 		}
 		res.New++
@@ -606,6 +623,29 @@ func (s *Service) Sync(ctx context.Context, connID uuid.UUID) (SyncResult, error
 		}
 	}
 	return res, q.TouchBankConnection(ctx, conn.ID)
+}
+
+// statusSeen is ingest's status of a transaction stored before.
+const statusSeen = "seen"
+
+// ingest stores a transaction of an account and matches it, in the caller's
+// transaction: the one way a transaction gets into the platform, whether it
+// was read from the bank (Sync) or from a statement file (ImportStatement).
+// A transaction the account already has (the same external id) is left as
+// it is and reported as statusSeen.
+func (s *Service) ingest(ctx context.Context, q *db.Queries, tx pgx.Tx, conn db.BankConnection, t Transaction) (db.BankTransaction, string, error) {
+	row, err := q.InsertBankTransaction(ctx, db.InsertBankTransactionParams{OrgID: conn.OrgID, ConnectionID: conn.ID,
+		ExternalID: t.ExternalID, BookedOn: date(&t.BookedOn), Amount: t.Amount, Currency: t.Currency,
+		VariableSymbol: t.VariableSymbol, SpecificSymbol: t.SpecificSymbol, CounterpartyName: t.CounterpartyName,
+		CounterpartyAccount: t.CounterpartyAccount, Remittance: t.Remittance, ConstantSymbol: t.ConstantSymbol})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, statusSeen, nil
+	}
+	if err != nil {
+		return row, "", err
+	}
+	status, err := s.match(ctx, q, tx, row)
+	return row, status, err
 }
 
 // match pairs an incoming transaction with an open share of the same

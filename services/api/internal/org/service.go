@@ -85,6 +85,17 @@ func (s *Service) List(ctx context.Context, p *auth.Principal) ([]Membership, er
 // Input is the editable part of an organization.
 type Input struct {
 	Name, RegistrationNo, VatNo, Jurisdiction *string
+	TenantLocale                              *string // language of messages to tenants without an account; nil: unchanged
+}
+
+// ValidLocale reports whether messages exist in the language.
+func ValidLocale(l string) bool { return l == "cs" || l == "en" }
+
+func (in Input) checkLocale() error {
+	if in.TenantLocale != nil && !ValidLocale(*in.TenantLocale) {
+		return apperr.Unprocessable("invalid_locale", "the language must be cs or en")
+	}
+	return nil
 }
 
 func trimPtr(s *string) *string {
@@ -102,6 +113,9 @@ func trimPtr(s *string) *string {
 // is required to keep throwaway accounts from creating organizations.
 func (s *Service) Create(ctx context.Context, p *auth.Principal, in Input) (Membership, error) {
 	var m Membership
+	if err := in.checkLocale(); err != nil {
+		return m, err
+	}
 	err := platformdb.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		u, err := q.GetUser(ctx, p.UserID)
@@ -126,6 +140,12 @@ func (s *Service) Create(ctx context.Context, p *auth.Principal, in Input) (Memb
 		if err := q.AddMembership(ctx, db.AddMembershipParams{OrgID: o.ID, UserID: u.ID, Role: Owner}); err != nil {
 			return err
 		}
+		if in.TenantLocale != nil && *in.TenantLocale != o.TenantLocale {
+			if err := q.SetOrganizationTenantLocale(ctx, db.SetOrganizationTenantLocaleParams{ID: o.ID, TenantLocale: *in.TenantLocale}); err != nil {
+				return err
+			}
+			o.TenantLocale = *in.TenantLocale
+		}
 		m = Membership{Org: o, Role: Owner}
 		return audit.Record(ctx, q, audit.Event{OrgID: &o.ID, Entity: "organization", EntityID: &o.ID, Action: "org.created",
 			Diff: map[string]any{"name": o.Name}})
@@ -147,6 +167,9 @@ func (s *Service) Get(ctx context.Context, p *auth.Principal, orgID uuid.UUID) (
 // Update changes organization details (owner, admin).
 func (s *Service) Update(ctx context.Context, p *auth.Principal, orgID uuid.UUID, in Input) (Membership, error) {
 	var m Membership
+	if err := in.checkLocale(); err != nil {
+		return m, err
+	}
 	err := s.asUser(ctx, p, func(q *db.Queries, _ pgx.Tx) error {
 		var err error
 		m, err = Access(ctx, q, p.UserID, orgID, PermOrgManage)
@@ -155,13 +178,17 @@ func (s *Service) Update(ctx context.Context, p *auth.Principal, orgID uuid.UUID
 		}
 		before := m.Org
 		o, err := q.UpdateOrganization(ctx, db.UpdateOrganizationParams{ID: orgID, Name: strings.TrimSpace(*in.Name),
-			RegistrationNo: trimPtr(in.RegistrationNo), VatNo: trimPtr(in.VatNo)})
+			RegistrationNo: trimPtr(in.RegistrationNo), VatNo: trimPtr(in.VatNo), TenantLocale: in.TenantLocale})
 		if err != nil {
 			return err
 		}
 		m.Org = o
+		diff := map[string]any{"name": []string{before.Name, o.Name}}
+		if before.TenantLocale != o.TenantLocale {
+			diff["tenant_locale"] = []string{before.TenantLocale, o.TenantLocale}
+		}
 		return audit.Record(ctx, q, audit.Event{OrgID: &orgID, Entity: "organization", EntityID: &orgID, Action: "org.updated",
-			Diff: map[string]any{"name": []string{before.Name, o.Name}}})
+			Diff: diff})
 	})
 	return m, err
 }

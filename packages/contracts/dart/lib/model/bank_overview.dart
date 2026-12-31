@@ -13,10 +13,20 @@ part of openapi.api;
 class BankOverview {
   /// Returns a new [BankOverview] instance.
   BankOverview({
+    this.linkingEnabled,
     this.connections = const [],
     this.transactions = const [],
     this.transactionsNextBefore,
   });
+
+  /// Always sent. Linking an account through open banking is available on this instance (`BANK_PROVIDER` is not `off`); off: accounts are added by IBAN and fed by statement files only, and `connectBank` answers 409 `bank_linking_disabled`.
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  bool? linkingEnabled;
 
   List<BankConnection> connections;
 
@@ -33,6 +43,7 @@ class BankOverview {
 
   @override
   bool operator ==(Object other) => identical(this, other) || other is BankOverview &&
+    other.linkingEnabled == linkingEnabled &&
     _deepEquality.equals(other.connections, connections) &&
     _deepEquality.equals(other.transactions, transactions) &&
     other.transactionsNextBefore == transactionsNextBefore;
@@ -40,15 +51,21 @@ class BankOverview {
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
+    (linkingEnabled == null ? 0 : linkingEnabled!.hashCode) +
     (connections.hashCode) +
     (transactions.hashCode) +
     (transactionsNextBefore == null ? 0 : transactionsNextBefore!.hashCode);
 
   @override
-  String toString() => 'BankOverview[connections=$connections, transactions=$transactions, transactionsNextBefore=$transactionsNextBefore]';
+  String toString() => 'BankOverview[linkingEnabled=$linkingEnabled, connections=$connections, transactions=$transactions, transactionsNextBefore=$transactionsNextBefore]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
+    if (this.linkingEnabled != null) {
+      json[r'linking_enabled'] = this.linkingEnabled;
+    } else {
+      json[r'linking_enabled'] = null;
+    }
       json[r'connections'] = this.connections;
       json[r'transactions'] = this.transactions;
     if (this.transactionsNextBefore != null) {
@@ -78,6 +95,7 @@ class BankOverview {
       }());
 
       return BankOverview(
+        linkingEnabled: mapValueOfType<bool>(json, r'linking_enabled'),
         connections: BankConnection.listFromJson(json[r'connections']),
         transactions: BankTransaction.listFromJson(json[r'transactions']),
         transactionsNextBefore: mapValueOfType<String>(json, r'transactions_next_before'),

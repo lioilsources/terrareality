@@ -3,7 +3,7 @@
     "details": [
       {
         "appIDs": [
-          "{{env `APPLE_TEAM_ID`}}.cz.terrareality.terrareality"
+          "{{env `APPLE_TEAM_ID`}}.com.ol1n.terrareality"
         ],
         "components": [
           {

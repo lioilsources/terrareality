@@ -48,7 +48,13 @@ func level(v *string) gen.VerificationLevel {
 
 func orgDTO(o db.Organization) gen.Organization {
 	return gen.Organization{Id: o.ID, Kind: gen.OrganizationKind(o.Kind), Name: o.Name, RegistrationNo: o.RegistrationNo,
-		VatNo: o.VatNo, JurisdictionCode: o.JurisdictionCode, CreatedAt: o.CreatedAt}
+		VatNo: o.VatNo, JurisdictionCode: o.JurisdictionCode, TenantLocale: localeDTO(o.TenantLocale), CreatedAt: o.CreatedAt}
+}
+
+// localeDTO is a language as an optional contract field (always sent).
+func localeDTO(l string) *gen.UserLocale {
+	out := gen.UserLocale(l)
+	return &out
 }
 
 func membershipDTO(m org.Membership) gen.OrgMembership {
@@ -60,7 +66,8 @@ func myOrgRows(rows []db.ListMyOrganizationsRow) []gen.OrgMembership {
 	for _, r := range rows {
 		out = append(out, gen.OrgMembership{Role: gen.Role(r.Role), Organization: gen.Organization{
 			Id: r.ID, Kind: gen.OrganizationKind(r.Kind), Name: r.Name, RegistrationNo: r.RegistrationNo,
-			VatNo: r.VatNo, JurisdictionCode: r.JurisdictionCode, CreatedAt: r.CreatedAt}})
+			VatNo: r.VatNo, JurisdictionCode: r.JurisdictionCode, TenantLocale: localeDTO(r.TenantLocale),
+			CreatedAt: r.CreatedAt}})
 	}
 	return out
 }

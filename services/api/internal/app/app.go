@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -111,21 +113,13 @@ func Build(cfg config.Config, log *slog.Logger) (Deps, error) {
 		return d, fmt.Errorf("S3_ENDPOINT is required in %s", cfg.Env)
 	}
 
-	var email notify.Sender = notify.Log{L: log}
-	if cfg.SMTPAddr != "" {
-		var a smtp.Auth
-		if cfg.SMTPUsername != "" {
-			host, _, err := net.SplitHostPort(cfg.SMTPAddr)
-			if err != nil {
-				return d, fmt.Errorf("SMTP_ADDR: %w", err)
-			}
-			a = smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, host)
-		}
-		email = &notify.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, Auth: a}
+	email, err := Email(cfg, log)
+	if err != nil {
+		return d, err
 	}
 	var sms notify.Sender = notify.Log{L: log}
 	if cfg.SMSProvider == "mock" {
-		sms = notify.SMSViaEmail{Email: email}
+		sms = notify.SMSViaEmail{Email: email, Domain: notify.MockDomain}
 	}
 	d.Sender = notify.Router{Email: email, SMS: sms}
 
@@ -154,7 +148,7 @@ func Build(cfg config.Config, log *slog.Logger) (Deps, error) {
 	var mobile notify.Pusher = notify.PushLog{L: log}
 	switch cfg.PushProvider {
 	case "mock":
-		mobile = notify.PushViaEmail{Email: email}
+		mobile = notify.PushViaEmail{Email: email, Domain: notify.MockDomain}
 	case "fcm":
 		creds, err := os.ReadFile(cfg.FCMCredentialsFile)
 		if err != nil {
@@ -222,8 +216,61 @@ func ISIR(cfg config.Config) isir.Checker {
 	return isir.Mock{}
 }
 
+// Email picks the e-mail sender: the SMTP relay when SMTP_ADDR is set,
+// otherwise one that only logs a message's template, subject and masked
+// recipient. A stack without a relay starts and runs, but nothing it "sends"
+// reaches anyone and the text (an invitation or sign-in link) is not in the
+// log either; config.Load reports that outside dev and test.
+func Email(cfg config.Config, log *slog.Logger) (notify.Sender, error) {
+	if cfg.SMTPAddr == "" {
+		return notify.Log{L: log}, nil
+	}
+	m, err := Mailer(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// Mailer builds the SMTP sender from SMTP_ADDR. Outside dev and test the
+// relay must encrypt: SMTPS on port 465, STARTTLS elsewhere, and a relay that
+// offers neither fails the delivery instead of taking the mail in clear text
+// (Mailpit in dev and in the e2e run has no TLS). Message-ID carries the
+// sending domain of MAIL_FROM. One attempt per Send: the outbox job retries.
+func Mailer(cfg config.Config) (*notify.SMTP, error) {
+	host, port, err := net.SplitHostPort(cfg.SMTPAddr)
+	if err != nil {
+		return nil, fmt.Errorf("SMTP_ADDR: %w", err)
+	}
+	m := &notify.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom, IDDomain: mailDomain(cfg.MailFrom)}
+	if cfg.SMTPUsername != "" {
+		m.Auth = smtp.PlainAuth("", cfg.SMTPUsername, cfg.SMTPPassword, host)
+	}
+	if cfg.Env != "dev" && cfg.Env != "test" {
+		if port == "465" {
+			m.ImplicitTLS = true
+		} else {
+			m.RequireTLS = true
+		}
+	}
+	return m, nil
+}
+
+// mailDomain returns the domain of a From value ("Name <user@domain>" or a
+// bare address); "terrareality" when it has none.
+func mailDomain(from string) string {
+	if a, err := mail.ParseAddress(from); err == nil {
+		if at := strings.LastIndex(a.Address, "@"); at >= 0 && at < len(a.Address)-1 {
+			return a.Address[at+1:]
+		}
+	}
+	return "terrareality"
+}
+
 // Leasing builds the lease service; mockBank is non-nil when the mock bank is
-// active (the dev transaction endpoint needs it).
+// active (the dev transaction endpoint needs it). BANK_PROVIDER=off leaves
+// the service without a bank provider: linking is refused and accounts are
+// fed by statement files only.
 func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, outbox notify.Outbox, log *slog.Logger) (*leasing.Service, *leasing.MockBank) {
 	svc := &leasing.Service{Pool: pool, Render: leasing.Typst{Bin: cfg.TypstBin},
 		Signers: map[string]leasing.SignatureProvider{"mock": leasing.MockSigner{}}, Blob: d.Blob, Scanner: d.Scanner, Jobs: jobs,
@@ -232,6 +279,7 @@ func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, o
 	switch cfg.BankProvider {
 	case "gocardless":
 		svc.Bank = leasing.NewGoCardless(cfg.GoCardlessID, cfg.GoCardlessKey)
+	case "off":
 	default:
 		mock = &leasing.MockBank{}
 		svc.Bank = mock
@@ -240,12 +288,22 @@ func Leasing(cfg config.Config, d Deps, pool *pgxpool.Pool, jobs leasing.Jobs, o
 }
 
 // Portfolio builds the portfolio service (rent roll, risk, dashboard).
-func Portfolio(d Deps, pool *pgxpool.Pool) *portfolio.Service {
+func Portfolio(d Deps, pool *pgxpool.Pool, fl *flags.Store) *portfolio.Service {
 	var sum ai.PortfolioSummarizer = ai.Mock{}
 	if s, ok := d.AI.(ai.PortfolioSummarizer); ok {
 		sum = s
 	}
-	return &portfolio.Service{Pool: pool, Scorer: &portfolio.Scorer{Pool: pool}, AI: sum}
+	return &portfolio.Service{Pool: pool, Scorer: RiskScorer(pool, fl), AI: sum}
+}
+
+// RiskScorer builds the lease risk scorer behind its feature flag
+// (portfolio.FlagRisk): switched off it computes and stores nothing.
+func RiskScorer(pool *pgxpool.Pool, fl *flags.Store) *portfolio.Scorer {
+	s := &portfolio.Scorer{Pool: pool}
+	if fl != nil {
+		s.Enabled = func(ctx context.Context) bool { return fl.Enabled(ctx, portfolio.FlagRisk) }
+	}
+	return s
 }
 
 // Tokens signs Centrifugo client tokens.

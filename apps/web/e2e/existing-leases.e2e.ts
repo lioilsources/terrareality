@@ -117,3 +117,68 @@ test('import an existing lease, no past debt, invite the tenant', async ({ brows
 	await o.context().close();
 	await t.context().close();
 });
+
+// A lease imported with a wrong rent cannot be edited: the landlord cancels
+// it with a reason (no payment was recorded yet) and imports it again with
+// the same variable symbol.
+test('cancel a wrong import and import the lease again', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const owner = uniqueEmail('wrong-import');
+	const ownerToken = await apiRegisterVerified(owner, 'Karel Správce');
+	const me = await call<{ organizations: { organization: { id: string } }[] }>(
+		ownerToken,
+		'GET',
+		'/v1/me'
+	);
+	const orgId = me.organizations[0].organization.id;
+	const lease = (rent: number) => ({
+		template: 'byt_doba_neurcita',
+		starts_on: '2023-05-01',
+		rent_amount: rent,
+		services_amount: 250_000,
+		deposit_amount: 3_000_000,
+		deposit_held: true,
+		due_day: 15,
+		payee_iban: 'CZ65 0800 0000 1920 0014 5399',
+		payee_name: 'Karel Správce',
+		property_address: 'Vzorová 4, Kolín',
+		unit_label: 'byt 3',
+		variable_symbol: '4401',
+		parties: [{ name: 'Dana Vzorek', role: 'tenant' }]
+	});
+	type Imported = { lease: { id: string; state: string }; import_cancellable?: boolean };
+	const wrong = await call<Imported>(
+		ownerToken,
+		'POST',
+		`/v1/orgs/${orgId}/leases/import`,
+		lease(5_100_000)
+	);
+	expect(wrong.import_cancellable).toBe(true);
+
+	const o = await login(browser, owner, PASSWORD, `/admin/orgs/${orgId}/smlouvy/${wrong.lease.id}`);
+	const panel = o.getByTestId('lease-cancel-import');
+	await expect(panel).toContainText('nejdou po importu změnit');
+	await panel.getByLabel('Důvod zrušení').fill('nájemné 51 000 místo 15 000');
+	await panel.getByLabel(/zrušení nejde vrátit/).check();
+	await panel.getByRole('button', { name: 'Zrušit převzatou smlouvu' }).click();
+	await expect(panel).toContainText('Smlouva je zrušená');
+	await expect(o.getByTestId('lease-state')).toHaveText('Zrušena');
+	await expect(panel.getByRole('button', { name: 'Zrušit převzatou smlouvu' })).toHaveCount(0);
+	await expect(panel.getByRole('link', { name: 'Přidat existující nájem znovu' })).toBeVisible();
+
+	// The symbol is free: the same lease with the right rent is imported.
+	const right = await call<Imported>(
+		ownerToken,
+		'POST',
+		`/v1/orgs/${orgId}/leases/import`,
+		lease(1_500_000)
+	);
+	expect(right.lease.state).toBe('active');
+	const shares = await call<{ status: string }[]>(
+		ownerToken,
+		'GET',
+		`/v1/leases/${wrong.lease.id}/obligations`
+	);
+	expect(shares.every((s) => s.status === 'cancelled')).toBe(true);
+	await o.context().close();
+});

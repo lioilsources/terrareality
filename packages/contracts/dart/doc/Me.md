@@ -15,6 +15,7 @@ Name | Type | Description | Notes
 **locale** | [**UserLocale**](UserLocale.md) |  | 
 **phone** | **String** |  | [optional] 
 **phoneVerified** | **bool** |  | 
+**phoneVerificationEnabled** | **bool** | Always sent. SMS phone verification is switched on on this instance (`PHONE_VERIFICATION`); off: `POST /v1/me/phone` answers 503 `phone_verification_unavailable`, so clients hide the phone form. | [optional] 
 **verificationLevel** | [**VerificationLevel**](VerificationLevel.md) |  | 
 **identity** | [**VerifiedIdentity**](VerifiedIdentity.md) |  | [optional] 
 **mfaEnabled** | **bool** |  | 

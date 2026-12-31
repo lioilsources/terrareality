@@ -878,7 +878,8 @@ func (s *Service) mailParties(ctx context.Context, q *db.Queries, tx pgx.Tx, l d
 		if p.Role == "landlord" || p.Email == nil || !contactable(l.Origin, p.UserID) {
 			continue
 		}
-		locale := "cs"
+		// The account's language; a party without an account gets the lease's.
+		locale := tenantLocale(ctx, q, id)
 		if p.UserID != nil {
 			if u, err := q.GetUser(ctx, *p.UserID); err == nil {
 				locale = u.Locale

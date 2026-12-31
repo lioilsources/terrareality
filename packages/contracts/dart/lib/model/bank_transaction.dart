@@ -19,6 +19,7 @@ class BankTransaction {
     required this.currency,
     required this.variableSymbol,
     required this.specificSymbol,
+    this.constantSymbol,
     required this.counterpartyName,
     required this.remittance,
     required this.matchStatus,
@@ -37,6 +38,14 @@ class BankTransaction {
   String variableSymbol;
 
   String specificSymbol;
+
+  ///
+  /// Please note: This property should have been non-nullable! Since the specification file
+  /// does not include a default value (using the "default:" property), however, the generated
+  /// source code must fall back to having a nullable type.
+  /// Consider adding a "default:" property in the specification file to hide this note.
+  ///
+  String? constantSymbol;
 
   String counterpartyName;
 
@@ -62,6 +71,7 @@ class BankTransaction {
     other.currency == currency &&
     other.variableSymbol == variableSymbol &&
     other.specificSymbol == specificSymbol &&
+    other.constantSymbol == constantSymbol &&
     other.counterpartyName == counterpartyName &&
     other.remittance == remittance &&
     other.matchStatus == matchStatus &&
@@ -77,6 +87,7 @@ class BankTransaction {
     (currency.hashCode) +
     (variableSymbol.hashCode) +
     (specificSymbol.hashCode) +
+    (constantSymbol == null ? 0 : constantSymbol!.hashCode) +
     (counterpartyName.hashCode) +
     (remittance.hashCode) +
     (matchStatus.hashCode) +
@@ -84,7 +95,7 @@ class BankTransaction {
     (matchNote.hashCode);
 
   @override
-  String toString() => 'BankTransaction[id=$id, bookedOn=$bookedOn, amount=$amount, currency=$currency, variableSymbol=$variableSymbol, specificSymbol=$specificSymbol, counterpartyName=$counterpartyName, remittance=$remittance, matchStatus=$matchStatus, shareId=$shareId, matchNote=$matchNote]';
+  String toString() => 'BankTransaction[id=$id, bookedOn=$bookedOn, amount=$amount, currency=$currency, variableSymbol=$variableSymbol, specificSymbol=$specificSymbol, constantSymbol=$constantSymbol, counterpartyName=$counterpartyName, remittance=$remittance, matchStatus=$matchStatus, shareId=$shareId, matchNote=$matchNote]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -94,6 +105,11 @@ class BankTransaction {
       json[r'currency'] = this.currency;
       json[r'variable_symbol'] = this.variableSymbol;
       json[r'specific_symbol'] = this.specificSymbol;
+    if (this.constantSymbol != null) {
+      json[r'constant_symbol'] = this.constantSymbol;
+    } else {
+      json[r'constant_symbol'] = null;
+    }
       json[r'counterparty_name'] = this.counterpartyName;
       json[r'remittance'] = this.remittance;
       json[r'match_status'] = this.matchStatus;
@@ -131,6 +147,7 @@ class BankTransaction {
         currency: mapValueOfType<String>(json, r'currency')!,
         variableSymbol: mapValueOfType<String>(json, r'variable_symbol')!,
         specificSymbol: mapValueOfType<String>(json, r'specific_symbol')!,
+        constantSymbol: mapValueOfType<String>(json, r'constant_symbol'),
         counterpartyName: mapValueOfType<String>(json, r'counterparty_name')!,
         remittance: mapValueOfType<String>(json, r'remittance')!,
         matchStatus: BankTransactionMatchStatusEnum.fromJson(json[r'match_status'])!,

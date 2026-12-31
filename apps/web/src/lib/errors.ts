@@ -80,6 +80,7 @@ const byCode: Record<string, () => string> = {
 	payment_provider_unavailable: m.err_payment_provider_unavailable,
 	bank_not_linked: m.err_bank_not_linked,
 	bank_unavailable: m.err_bank_unavailable,
+	bank_linking_disabled: m.err_bank_linking_disabled,
 	billing_unavailable: m.err_billing_unavailable,
 	invitation_expired: m.err_invitation_expired,
 	invalid_transition: m.err_invalid_transition,
@@ -128,6 +129,9 @@ const byCode: Record<string, () => string> = {
 	opening_balance_guarantor: m.err_opening_balance_guarantor,
 	lease_not_imported: m.err_lease_not_imported,
 	party_linked: m.err_party_linked,
+	lease_has_payments: m.err_lease_has_payments,
+	connection_not_found: m.err_connection_not_found,
+	cancel_reason_required: m.err_cancel_reason_required,
 	party_not_found: m.err_party_not_found,
 	upload_not_found: m.err_upload_not_found,
 	attachment_missing: m.err_attachment_missing

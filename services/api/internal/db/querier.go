@@ -37,16 +37,24 @@ type Querier interface {
 	// ---------------------------------------------------------------------------
 	// Metrics.
 	BackofficeMetrics(ctx context.Context, currency string) (BackofficeMetricsRow, error)
+	BankTransactionByExternalID(ctx context.Context, arg BankTransactionByExternalIDParams) (BankTransaction, error)
 	BookingForReminder(ctx context.Context, id uuid.UUID) (BookingForReminderRow, error)
 	// One unread notification per conversation and recipient; new messages update it.
 	BumpMessageNotification(ctx context.Context, arg BumpMessageNotificationParams) (Notification, error)
 	CancelApplicationBookings(ctx context.Context, applicationID uuid.UUID) error
 	CancelBooking(ctx context.Context, id uuid.UUID) (int64, error)
+	// A wrongly imported, still running lease becomes cancelled (system context,
+	// after the landlord's access was checked); its variable symbol is free again.
+	CancelImportedLease(ctx context.Context, id uuid.UUID) (int64, error)
+	CancelLeaseObligations(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	CancelObligationsAfter(ctx context.Context, arg CancelObligationsAfterParams) error
 	// Cancels the active bookings of an organization's upcoming slot before it
 	// is deleted and returns the applications to notify (RLS: organization
 	// members).
 	CancelSlotBookings(ctx context.Context, arg CancelSlotBookingsParams) ([]CancelSlotBookingsRow, error)
+	// System context (terractl): running imported leases of an organization
+	// without any recorded payment, in import order.
+	CancellableImportedLeaseIDs(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
 	// Links parties invited by e-mail to the account with that address, only
 	// once the account proved it owns the address (verified e-mail). Parties of
 	// an imported lease are linked only after the landlord invited them
@@ -89,6 +97,9 @@ type Querier interface {
 	// Bank.
 	CreateBankConnection(ctx context.Context, arg CreateBankConnectionParams) (BankConnection, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (CreateConversationRow, error)
+	// An account fed by statement files: linked at once. The same IBAN again
+	// returns the existing account.
+	CreateFileBankAccount(ctx context.Context, arg CreateFileBankAccountParams) (BankConnection, error)
 	CreateGDPRRequest(ctx context.Context, arg CreateGDPRRequestParams) (GdprRequest, error)
 	// M5: groups, applications, roommate profiles, Tenant Passport, viewings.
 	// ---------------------------------------------------------------------------
@@ -177,6 +188,8 @@ type Querier interface {
 	// The company organization without members that holds the demo listings.
 	FindDemoOrganization(ctx context.Context, name string) (Organization, error)
 	FindPropertyByRuian(ctx context.Context, arg FindPropertyByRuianParams) (Property, error)
+	// A region (level 1, kraj) by its code, slug or name (case and accents ignored).
+	FindRegionUnit(ctx context.Context, ref string) (FindRegionUnitRow, error)
 	FinishSuggestion(ctx context.Context, arg FinishSuggestionParams) (int64, error)
 	// System context (terractl): the longest-standing owner of an organization.
 	FirstOrgOwner(ctx context.Context, orgID uuid.UUID) (uuid.UUID, error)
@@ -315,7 +328,15 @@ type Querier interface {
 	LeaseLocationFromRuian(ctx context.Context, id int64) (LeaseLocationFromRuianRow, error)
 	// Whether a notice event exists (lease_events_lease_kind index).
 	LeaseNoticeGiven(ctx context.Context, leaseID uuid.UUID) (bool, error)
+	// Everything recorded as paid on the lease's shares. Cancelling an import
+	// needs zero: a paid share has ledger and event entries that must stay.
+	LeasePaidTotal(ctx context.Context, leaseID uuid.UUID) (int64, error)
+	// The language that applies to a lease: its own, else the organization's
+	// (a tenant does not see the organization's row: cs then, and it is the
+	// landlord who needs the answer).
+	LeaseTenantLocale(ctx context.Context, id uuid.UUID) (string, error)
 	LeaveGroup(ctx context.Context, arg LeaveGroupParams) (int64, error)
+	// Connections the periodic sync reads; file accounts have no provider behind them.
 	LinkedBankConnections(ctx context.Context) ([]BankConnection, error)
 	ListAdminBySlug(ctx context.Context, slug string) ([]ListAdminBySlugRow, error)
 	// Children of a unit (or regions when path is empty) with simplified outlines.
@@ -471,6 +492,8 @@ type Querier interface {
 	MessageRecipients(ctx context.Context, arg MessageRecipientsParams) ([]MessageRecipientsRow, error)
 	// The conversation around a case, oldest first, for staff and the AI verdict.
 	ModerationTranscript(ctx context.Context, conversationID uuid.UUID) ([]ModerationTranscriptRow, error)
+	// Municipalities (level 2) below a unit; their code is the RÚIAN municipality code.
+	MunicipalitiesOfUnit(ctx context.Context, path string) ([]MunicipalitiesOfUnitRow, error)
 	// Astro SEO pages: municipalities (level 2) with at least one listing of a kind.
 	// Demo listings are not supply: they never create or inflate a locality page.
 	MunicipalitiesWithListings(ctx context.Context, kind *string) ([]MunicipalitiesWithListingsRow, error)
@@ -493,7 +516,15 @@ type Querier interface {
 	// Unpaid splits of the organization's lease with this variable symbol (the
 	// lease's own variable_symbol when set, else its code), oldest first.
 	OpenSplitsForSymbol(ctx context.Context, arg OpenSplitsForSymbolParams) ([]OpenSplitsForSymbolRow, error)
+	// System context (terractl): the organization's linked accounts with this IBAN.
+	OrgBankConnectionsByIBAN(ctx context.Context, arg OrgBankConnectionsByIBANParams) ([]BankConnection, error)
+	// System context (terractl): leases of an organization that are not cancelled
+	// and are paid with this variable symbol (their own symbol or their code).
+	OrgLeasesBySymbol(ctx context.Context, arg OrgLeasesBySymbolParams) ([]Lease, error)
 	OrgMessagingMembers(ctx context.Context, orgID uuid.UUID) ([]OrgMessagingMembersRow, error)
+	// System context (terractl bank synth): the open shares of a month's rent of
+	// the organization's running leases.
+	OrgRentSharesOfPeriod(ctx context.Context, arg OrgRentSharesOfPeriodParams) ([]OrgRentSharesOfPeriodRow, error)
 	// System context (terractl): organizations with this name, case-insensitive.
 	OrganizationsByName(ctx context.Context, name string) ([]Organization, error)
 	// Open splits of a lease due on a given date (workflow reminders, system context).
@@ -527,6 +558,9 @@ type Querier interface {
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) (RecordLoginFailureRow, error)
 	RefreshListingAggregates(ctx context.Context) error
 	RejectOtherApplications(ctx context.Context, arg RejectOtherApplicationsParams) ([]uuid.UUID, error)
+	// Bank transactions suggested for a share of the lease are unmatched again
+	// (a new import of the lease can match them on the next sync or by hand).
+	ReleaseLeaseTransactions(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	RemoveGroupInvite(ctx context.Context, arg RemoveGroupInviteParams) (int64, error)
 	RemoveMessage(ctx context.Context, id uuid.UUID) error
 	// ---------------------------------------------------------------------------
@@ -535,6 +569,9 @@ type Querier interface {
 	// Units without a running lease (apartments split into rooms count by room).
 	RentRollVacantUnits(ctx context.Context, orgID uuid.UUID) ([]RentRollVacantUnitsRow, error)
 	ResetLoginFailures(ctx context.Context, id uuid.UUID) error
+	// The ledger is append-only: every posting of the lease gets a mirror posting
+	// on the same day, so the balances are zero at any date.
+	ReverseLeaseLedger(ctx context.Context, leaseID uuid.UUID) (int64, error)
 	ReviewListingVersion(ctx context.Context, arg ReviewListingVersionParams) (int64, error)
 	RevokeInvitation(ctx context.Context, arg RevokeInvitationParams) (int64, error)
 	RevokeOpenInvitationsForEmail(ctx context.Context, arg RevokeOpenInvitationsForEmailParams) error
@@ -550,6 +587,8 @@ type Querier interface {
 	// Dev seed: approximate polygons from address points (500 m around their hull).
 	RuianMunicipalityHull(ctx context.Context) ([]RuianMunicipalityHullRow, error)
 	RuianPartHull(ctx context.Context) ([]RuianPartHullRow, error)
+	// Size of the address register after an import (terractl import-ruian).
+	RuianStorage(ctx context.Context) (RuianStorageRow, error)
 	// Candidate rules for a place and groups: municipality rules whose unit
 	// contains the place, then group rules (applied in this order).
 	RulesForLease(ctx context.Context, arg RulesForLeaseParams) ([]RulesForLeaseRow, error)
@@ -563,6 +602,7 @@ type Querier interface {
 	SetApplicationAI(ctx context.Context, arg SetApplicationAIParams) error
 	SetAttachmentStatus(ctx context.Context, arg SetAttachmentStatusParams) error
 	SetBankConnectionLinked(ctx context.Context, arg SetBankConnectionLinkedParams) error
+	SetBankImportMapping(ctx context.Context, arg SetBankImportMappingParams) error
 	SetConversationBlock(ctx context.Context, arg SetConversationBlockParams) error
 	SetInvoicePdfKey(ctx context.Context, arg SetInvoicePdfKeyParams) error
 	SetLeaseContractScan(ctx context.Context, arg SetLeaseContractScanParams) error
@@ -570,6 +610,8 @@ type Querier interface {
 	SetLeaseLocation(ctx context.Context, arg SetLeaseLocationParams) error
 	SetLeaseNotice(ctx context.Context, arg SetLeaseNoticeParams) (int64, error)
 	SetLeaseState(ctx context.Context, arg SetLeaseStateParams) (int64, error)
+	// The language of the messages to the lease's tenants without an account.
+	SetLeaseTenantLocale(ctx context.Context, arg SetLeaseTenantLocaleParams) error
 	SetLeaseTerms(ctx context.Context, arg SetLeaseTermsParams) error
 	SetLeaseWorkflow(ctx context.Context, arg SetLeaseWorkflowParams) error
 	SetListingAttributes(ctx context.Context, arg SetListingAttributesParams) error
@@ -586,6 +628,7 @@ type Querier interface {
 	SetOrderSession(ctx context.Context, arg SetOrderSessionParams) error
 	// Failed or canceled checkout; never touches a paid order.
 	SetOrderStatusBySession(ctx context.Context, arg SetOrderStatusBySessionParams) (int64, error)
+	SetOrganizationTenantLocale(ctx context.Context, arg SetOrganizationTenantLocaleParams) error
 	SetPassportISIR(ctx context.Context, arg SetPassportISIRParams) error
 	SetPassportIncome(ctx context.Context, arg SetPassportIncomeParams) error
 	SetPaymentLinkStatus(ctx context.Context, arg SetPaymentLinkStatusParams) error
