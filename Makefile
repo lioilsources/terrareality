@@ -114,6 +114,9 @@ deploy: ## Full stack on JODA from infra/nas: make deploy PROFILE=qa|prod (.env.
 deploy-ps: ## Containers of the $(PROFILE) stack on JODA
 	$(JODA_SH) compose $(PROFILE) ps
 
+deploy-check: ## Read-only check of the $(PROFILE) stack on JODA (containers, schema, backups, public hosts)
+	$(JODA_SH) check $(PROFILE)
+
 deploy-logs: ## Follow the api and worker logs of the $(PROFILE) stack on JODA
 	$(JODA_SH) compose $(PROFILE) logs -f --tail=100 api worker
 

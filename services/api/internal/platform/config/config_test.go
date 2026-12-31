@@ -19,6 +19,7 @@ func staging(t *testing.T) {
 	t.Setenv("SMS_PROVIDER", "")
 	t.Setenv("OIDC_REDIRECT_ALLOWLIST", "")
 	t.Setenv("CENTRIFUGO_API_URL", "")
+	t.Setenv("SMTP_ADDR", "smtp.example.cz:587")
 }
 
 func TestSessionMaxAgeDefaultsToLongestTTL(t *testing.T) {
@@ -132,6 +133,30 @@ func TestImgproxyURLTTL(t *testing.T) {
 // setting every environment accepts without credentials, prod included;
 // prod still refuses the mock, and a mistyped provider is an error instead
 // of silently becoming the mock.
+// A stack without a mail relay loads (the first deploy of the NAS profile
+// prod runs like that) and says so in the warnings; dev and test stay quiet.
+func TestNoMailRelayIsReported(t *testing.T) {
+	staging(t)
+	t.Setenv("BANK_PROVIDER", "off")
+	t.Setenv("SMTP_ADDR", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("staging without SMTP_ADDR: %v", err)
+	}
+	if c.SMTPAddr != "" || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "SMTP_ADDR") {
+		t.Fatalf("staging without SMTP_ADDR: warnings %v", c.Warnings)
+	}
+	t.Setenv("SMTP_ADDR", "smtp.example.cz:587")
+	if c, err = Load(); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("staging with SMTP_ADDR: warnings %v, %v", c.Warnings, err)
+	}
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("SMTP_ADDR", "")
+	if c, err = Load(); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("test without SMTP_ADDR: warnings %v, %v", c.Warnings, err)
+	}
+}
+
 func TestBankProviderOff(t *testing.T) {
 	staging(t)
 	t.Setenv("GOCARDLESS_SECRET_ID", "")

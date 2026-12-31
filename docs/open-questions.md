@@ -150,3 +150,8 @@ follows until decided otherwise.
 - **OQ-38 Queue of the LLM jobs.** Jobs that call the model share the default queue with e-mails and
   lease jobs. With the AI flags off (the pilot) none is created. Proposal: their own queue with a few
   workers before AI is switched on in production.
+- **OQ-39 Domain and mail of the pilot production.** The NAS profile `prod` takes its five hosts from
+  one variable (`TERRA_DOMAIN`) and starts without a mail relay; both are still undecided. Without a
+  relay nobody can be invited or sign in by link (the text of an e-mail is not logged), so the manager
+  is onboarded only after `SMTP_*` is set. Proposal: hosts under the domain qa uses and the same relay
+  as qa, with its own sender address (`MAIL_FROM`) once the sending domain has SPF/DKIM (OQ-15).

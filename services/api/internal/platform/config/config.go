@@ -404,6 +404,11 @@ func Load() (Config, error) {
 		// mock mails the code to a fake inbox, log drops it: neither verifies a phone.
 		return c, fmt.Errorf("PHONE_VERIFICATION needs a real SMS provider in %s (SMS_PROVIDER=%s)", c.Env, c.SMSProvider)
 	}
+	// Without a relay the stack runs, but invitations, sign-in links and
+	// reminders are only logged (app.Email).
+	if c.SMTPAddr == "" && !devLike {
+		c.Warnings = append(c.Warnings, "SMTP_ADDR is empty: e-mails are logged, not delivered (no invitation or sign-in link reaches anyone)")
+	}
 	// Dev defaults that are unsafe on a public host: refused in prod, reported
 	// on staging (NAS) which runs on them today.
 	var unsafe []string

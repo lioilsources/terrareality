@@ -36,8 +36,9 @@ Výběr z `launch.md`: jen to, co tento pilot potřebuje. Číslo v závorce je 
       registraci přijímají.
 - [ ] **Zpracovatelská smlouva se správcem** (§6, Q-LEASE-5 a Q-GDPR-7): podepsaná před prvním
       importem. Podklad a šablona: `docs/legal/pilot-brief.md` (návrh, právník ho neschválil).
-- [ ] **Poskytovatel e-mailu a jeho DPA** (§6): bez `SMTP_ADDR` se e-maily jen logují a nikdo se
-      nepřihlásí (přihlášení je odkazem z e-mailu).
+- [ ] **Poskytovatel e-mailu a jeho DPA** (§6): stack bez `SMTP_ADDR` běží, ale e-maily jen
+      zapisuje do logu (bez textu), takže pozvánka, přihlašovací odkaz ani upomínka nikomu
+      nepřijde. První nasazení bez pošty jde; správce se zve až s poštou (§2).
 - [ ] **Pracovníci provozovatele mají MFA** (§7): `STAFF_REQUIRE_MFA` je mimo vývoj zapnuté.
 - [ ] **AI je vypnutá** (§9): `LLM_BASE_URL=` prázdné nebo
       `FEATURE_FLAGS=-ai.attributes,-ai.text,-ai.vision,-ai.moderation,-ai.applications`;
@@ -46,16 +47,17 @@ Výběr z `launch.md`: jen to, co tento pilot potřebuje. Číslo v závorce je 
 
 ### Jinak než v `launch.md`
 
-- **Druhá kopie záloh** (§1, §3): zálohy i média leží na stejném disku jako databáze. Kopie mimo
-  JODU zatím neexistuje (čeká na rozhodnutí o úložišti).
+- **Druhá kopie záloh** (§1, §3): zálohy i média leží na stejném disku jako databáze. Kopii mimo
+  JODU dělá nástroj mimo toto repo; stack `prod` se do něj přidá hned po prvním nasazení (dumpy
+  všech tří databází a média z `TERRA_POOL_DIR`).
 - **DNS** (§1): pět CNAME na Cloudflare Tunnel místo záznamů A/AAAA.
 - **Tajemství** (§2): jen `infra/nas/.env.prod` (chmod 600) s podmnožinou proměnných z
   `.env.example`; Stripe, FCM, Alertmanager a pgBackRest se netýkají.
 - **Antivirus** (§5): `prod` má ClamAV (`docker-compose.prod.yml`). Po startu trvá minuty, než
   načte signatury; do té doby api nahrání souboru odmítne.
-- **Dohled** (§4): JODA nemá Prometheus ani Alertmanager. Po nasazení a pak denně:
-  `https://$API_DOMAIN/healthz` a `scripts/joda.sh compose prod logs --since 24h backup` (hledej
-  `backup ok`, `backup FAILED`).
+- **Dohled** (§4): JODA nemá Prometheus ani Alertmanager. Po nasazení a pak denně
+  `scripts/joda.sh check prod`: služby, zálohy mladší 26 hodin, chyby v logu, paměť, `/healthz` a
+  všech pět hostů; skončí chybou, když něco nesedí.
 - **Záznamy o zpracování** (§6): potřeba; DPIA k rizikovému skóre ne, dokud je skóre vypnuté.
 - **Smoke test a průchod** (§10): `make smoke` kontroluje stránky tržiště; pro pilot platí
   `/healthz`, hlavičky a právní stránky. Ruční průchod je §3 a §4 tohoto dokumentu na jednom
@@ -72,27 +74,55 @@ statický web tržiště (§7), celou sekci Mobil (§8), tunel na Spark (§9).
 ## 2. Nasazení
 
 První nasazení stacku je ruční krok vlastníka (`infra/nas/README.md`, „First deploy of a
-profile“). Než ho spustí, musí existovat:
+profile“). Než ho spustí, musí existovat kopie záloh mimo JODU a upozornění na výpadek (podmínka
+rozhodnutí o hostingu). Hodnoty (rozsah sítě, cesty na poolu, doména) jsou v soukromých poznámkách
+k infrastruktuře, ne v repu. Všechno se pouští z Macu z kořene checkoutu na `main`.
 
-- kopie záloh mimo JODU a upozornění na výpadek (podmínka rozhodnutí o hostingu);
-- datové adresáře `prod` na poolu (databáze jako vlastní dataset), jiné než má `qa`;
-- tunel pro `prod`: pět hostů v DNS, pověření a `config-prod.yml` v `infra/nas/cloudflared/` na JODĚ;
-- poštovní schránka pro odesílání (`SMTP_*`): bez ní se nikdo nepřihlásí.
+1. **Datové adresáře** `prod` na poolu, jiné než má `qa`; databáze jako vlastní dataset
+   (`recordsize=16k`, zakládá vlastník přes sudo). Bez datasetů nasazení založí obyčejné adresáře.
+2. **Konfigurace.** Založí `.env.prod` na JODĚ (práva 600) s vlastními tajemstvími a vypíše názvy
+   proměnných, které zůstaly nevyplněné. Hodnoty nevypisuje.
 
-Pak jeden příkaz z Macu; hodnoty jsou v soukromých poznámkách k infrastruktuře, ne v repu:
+       scripts/joda.sh init-env prod TERRA_SUBNET=<volná /24> TERRA_DB_DIR=<…/prod/db> TERRA_POOL_DIR=<…/prod>
 
-    scripts/joda.sh init-env prod TERRA_SUBNET=<volná /24> TERRA_DB_DIR=<…/prod/db> TERRA_POOL_DIR=<…/prod> \
-      APP_DOMAIN=<…> API_DOMAIN=<…> SITE_DOMAIN=<…> IMG_DOMAIN=<…> S3_DOMAIN=<…> && make deploy PROFILE=prod
+3. **Doména.** Pět hostů se odvodí z jedné proměnné (`terra-prod-app`, `terra-prod-api`,
+   `terra-prod`, `terra-prod-img`, `terra-prod-s3` pod `TERRA_DOMAIN`). Jde zadat hned v kroku 2,
+   nebo později tímtéž příkazem: na existujícím souboru `init-env` jen doplní prázdné a nevyplněné
+   řádky a nastavenou hodnotu nikdy nepřepíše.
 
-`init-env` založí `.env.prod` (práva 600) s vlastními tajemstvími a vypíše názvy proměnných, které
-zůstaly nevyplněné; existující soubor nepřepíše. `make deploy` s nevyplněným souborem skončí dřív,
-než cokoli spustí; u `prod` k tomu patří i prázdné `SMTP_ADDR`. `SMTP_ADDR` a `SMTP_USERNAME` jde
-zadat stejně jako domény, `SMTP_PASSWORD` se doplní přímo v souboru na JODĚ a nasazení se
-zopakuje. Po startu: `https://$API_DOMAIN/healthz`, `scripts/joda.sh compose prod ps` a log api
-kvůli varováním o vývojových hodnotách (§1).
+       scripts/joda.sh init-env prod TERRA_DOMAIN=<doména>
 
-Další nasazení: `make deploy PROFILE=prod`. Těžké úlohy (sestavení obrazů při nasazení, zkouška
-obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
+4. **Tunel a DNS.** Podle hostů v `.env.prod` založí tunel `terra-prod`, pět záznamů CNAME a
+   `infra/nas/cloudflared/config-prod.yml` s pověřením. Používá přihlášení `cloudflared` na JODĚ
+   (jedna zóna na přihlášení). `--dry-run` jen vypíše hosty.
+
+       scripts/joda.sh tunnel prod
+
+5. **Nasazení.** S nevyplněným souborem, obsazeným rozsahem sítě nebo bez konfigurace tunelu
+   skončí dřív, než cokoli sestaví. Sestavení obrazů trvá na JODĚ desítky minut.
+
+       make deploy PROFILE=prod
+
+6. **Kontrola.** Jen čte a skončí chybou, když něco nesedí: služby, schéma, role databáze,
+   `terractl`, zálohy, paměť, chyby v logu, pošta, Temporal, rozsah sítě, HSTS, `/healthz` a
+   všech pět hostů přes tunel. ClamAV načítá signatury několik minut; do té doby je u něj poznámka
+   a nahrání souboru api odmítne. Poznámky `configuration warning` jsou varování api o vývojových
+   hodnotách (§1) a o chybějící poště.
+
+       scripts/joda.sh check prod
+
+**Pošta.** První nasazení jde bez ní (`SMTP_ADDR` prázdné): stack běží, `init-env`, nasazení i
+kontrola to hlásí. Pozvat správce (§3) jde až s poštou, protože pozvánka, přihlašovací odkaz i
+ověření e-mailu jsou e-maily a jejich text se do logu nepíše. Doplnění: adresa a jméno příkazem,
+heslo přímo v souboru na JODĚ, pak znovu nasadit a zkontrolovat.
+
+    scripts/joda.sh init-env prod SMTP_ADDR=<host:port> SMTP_USERNAME=<jméno>
+
+Relay musí umět STARTTLS (587) nebo SMTPS (465); jiný api odmítne.
+
+Další nasazení: `make deploy PROFILE=prod` a `scripts/joda.sh check prod`. Těžké úlohy (sestavení
+obrazů při nasazení, zkouška obnovy) patří mimo hodiny, kdy správce pracuje: JODA má dvě jádra.
+Stažení z internetu bez ztráty dat: `scripts/joda.sh compose prod stop cloudflared`.
 
 ## 3. Správce a jeho nájmy
 
