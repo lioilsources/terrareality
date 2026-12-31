@@ -437,7 +437,7 @@ REMOTE
   esac
   echo "note  version $(curl -sS -m 20 "https://$api/v1/version" 2>&1 | tr -d '\n')"
   if [ "$p" = prod ]; then
-    if curl -sSI -m 20 "https://$api/healthz" 2>/dev/null | grep -qi '^strict-transport-security:'; then
+    if curl -sS -o /dev/null -D - -m 20 "https://$api/healthz" 2>/dev/null | grep -qi '^strict-transport-security:'; then
       echo "ok    the api sends Strict-Transport-Security"
     else
       echo "FAIL  the api does not send Strict-Transport-Security"; rc=1
