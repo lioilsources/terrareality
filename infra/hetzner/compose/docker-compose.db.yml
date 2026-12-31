@@ -28,6 +28,9 @@ services:
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?set MONITORING_DB_PASSWORD}
       # initdb/13-api-role.sh: login role terra_api for the api and worker
       TERRA_API_DB_PASSWORD: ${TERRA_API_DB_PASSWORD:?set TERRA_API_DB_PASSWORD}
+      # First-run init stops its temporary server with `pg_ctl stop`, which gives up after 60 s;
+      # a shutdown checkpoint that takes longer made the entrypoint fail (infra/nas). Seconds.
+      PGCTLTIMEOUT: "900"
       # pgBackRest repository on Hetzner Object Storage (see infra/hetzner/db/pgbackrest.conf), in the
       # separate backup project with its own keys (review V-16, docs/runbooks/backup.md). These
       # variables exist only in the DB VM .env (db.env.example), never on the app VM.
@@ -53,6 +56,9 @@ services:
       timeout: 10s
       interval: 10s
       retries: 30
+      # First start (initdb, hooks, stanza) and crash recovery: failed probes in this window do
+      # not count, so what depends on a healthy db waits instead of failing after 5 minutes.
+      start_period: 20m
     logging:
       driver: json-file
       options: { max-size: "50m", max-file: "5" }

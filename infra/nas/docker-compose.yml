@@ -91,6 +91,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: terra
       TERRA_API_DB_PASSWORD: ${TERRA_API_DB_PASSWORD}
+      # First-run init ends with `pg_ctl stop` of its temporary server, which gives up after 60 s.
+      # The shutdown checkpoint of a new cluster takes longer on a busy pool disk: the entrypoint
+      # failed, the container restarted and went through crash recovery. Seconds.
+      PGCTLTIMEOUT: "900"
     # Small-box tuning for qa; prod raises it in docker-compose.prod.yml.
     command: ["postgres", "-c", "shared_buffers=128MB", "-c", "effective_cache_size=512MB",
               "-c", "work_mem=8MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=60"]
@@ -107,6 +111,14 @@ services:
       timeout: 10s
       interval: 5s
       retries: 20
+      # initdb with its hooks (or crash recovery) takes minutes when the box is busy with the
+      # rest of the deploy: 9.5 minutes from the container to "ready" on the first prod deploy.
+      # A failed probe in this window does not count, so `up` keeps waiting for what depends on a
+      # healthy db instead of ending with "container ...-db-1 is unhealthy" after 100 s.
+      # Longer than PGCTLTIMEOUT plus the init itself.
+      start_period: 20m
+    # The same checkpoint at every stop; after the default 10 s Docker kills the server.
+    stop_grace_period: 2m
     mem_limit: 512m
     logging: *logging
     restart: unless-stopped

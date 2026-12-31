@@ -74,7 +74,11 @@ commands from the Mac, in this order (the pilot runbook has them with the values
 3. **Deploy**: `make deploy PROFILE=<p>`. It refuses a file that still holds `CHANGE_ME` or
    `example.com`, a `TERRA_SUBNET` another network on JODA already has, and a stack without its
    tunnel config, all before it builds anything. Every deploy appends a line to
-   `~/deploy/events.jsonl`.
+   `~/deploy/events.jsonl`. On an empty data directory `up` then stays at
+   `Container ...-db-1  Waiting`: initdb and its hooks take minutes while the box is busy starting
+   everything else, and `migrate`, `backup` and `temporal-schema` wait for a healthy db. The health
+   check gives it 20 minutes (`start_period`) before a failed probe counts; `docker logs
+   terra-<p>-db-1` shows where it is.
 4. **Check**: `scripts/joda.sh check <p>` (`make deploy-check PROFILE=<p>`). Read-only, exit 1 when
    something is wrong. It waits up to two minutes for `/healthz`, so it can follow the deploy at
    once (`make deploy PROFILE=<p> && scripts/joda.sh check <p>`). What it looks at: every service
