@@ -99,7 +99,9 @@ k infrastruktuře, ne v repu. Všechno se pouští z Macu z kořene checkoutu na
        scripts/joda.sh tunnel prod
 
 5. **Nasazení.** S nevyplněným souborem, obsazeným rozsahem sítě nebo bez konfigurace tunelu
-   skončí dřív, než cokoli sestaví. Sestavení obrazů trvá na JODĚ desítky minut.
+   skončí dřív, než cokoli sestaví. Sestavení obrazů trvá na JODĚ desítky minut. Při prvním
+   startu pak stojí na řádku `Container terra-prod-db-1  Waiting`: zakládá se databáze, což na
+   zatížené JODĚ trvá minuty (až 20 minut je v pořádku), a zbytek na ni čeká sám.
 
        make deploy PROFILE=prod
 

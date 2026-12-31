@@ -56,7 +56,8 @@ Shorthand used below (on the VM):
    shows `t | TLSv1.3` for `terra_api` and `temporal`. Restore drills (`make restore-test`) run without
    the include and keep the image default `pg_hba.conf`.
    Build the image: `docker build -t terra/postgres:17-postgis-pgvector /opt/terra/infra/dev/postgres && db build`.
-4. `db up -d` — the first start runs initdb, creates the Temporal databases, the monitoring role,
+4. `db up -d` — the first start runs initdb (the health check waits up to 20 minutes for it,
+   `start_period`), creates the Temporal databases, the monitoring role,
    the api login role `terra_api` (§1.4) and the pgBackRest stanza (fails loudly if the bucket is unreachable or a stanza from another
    cluster exists).
 5. Backup timers and the metrics shim: `backup.md` §Install. Take the first full backup now:

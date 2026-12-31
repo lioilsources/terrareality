@@ -18,6 +18,9 @@ services:
       POSTGRES_USER: terra
       POSTGRES_PASSWORD: terra
       POSTGRES_DB: terra
+      # First-run init stops its temporary server with `pg_ctl stop`, which gives up after 60 s;
+      # the shutdown checkpoint of a new cluster takes longer on a busy disk (infra/nas). Seconds.
+      PGCTLTIMEOUT: "900"
     ports: ["${DEPS_BIND:-127.0.0.1}:${TERRA_DEV_DB_PORT:-5435}:5432"]
     volumes:
       - ${TERRA_DEV_DIR:-./data}/pg:/var/lib/postgresql/data
@@ -26,10 +29,15 @@ services:
     # and is the likely cause of the postmaster restarts ("server process exited with exit code 2").
     init: true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U terra -d terra"]
+      # Over TCP: during first-run init the entrypoint's temporary server listens on the socket
+      # only, and `up --wait` must not return before init.sql ran and the real server is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U terra -d terra"]
       timeout: 10s
       interval: 3s
       retries: 20
+      # initdb takes minutes on a busy box: failed probes in this window do not count, so
+      # `up --wait` waits instead of reporting the container unhealthy after a minute.
+      start_period: 20m
 
   temporal:
     # Single-binary dev server with SQLite persistence and Web UI on :8233.
