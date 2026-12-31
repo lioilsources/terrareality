@@ -76,8 +76,10 @@ commands from the Mac, in this order (the pilot runbook has them with the values
    tunnel config, all before it builds anything. Every deploy appends a line to
    `~/deploy/events.jsonl`.
 4. **Check**: `scripts/joda.sh check <p>` (`make deploy-check PROFILE=<p>`). Read-only, exit 1 when
-   something is wrong: every service runs and the one-shots (`migrate`, in prod `temporal-schema`,
-   `temporal-namespace`) exited with 0, the schema is the last migration, api and worker are
+   something is wrong. It waits up to two minutes for `/healthz`, so it can follow the deploy at
+   once (`make deploy PROFILE=<p> && scripts/joda.sh check <p>`). What it looks at: every service
+   runs and the one-shots (`migrate`, in prod `temporal-schema`, `temporal-namespace`) exited
+   with 0, the schema is the last migration, api and worker are
    connected as `terra_api`, `terractl` works in the api container, each database has a dump
    younger than 26 hours, no container is near its memory limit, no error in the api and worker
    logs of the last 15 minutes, the mail relay speaks TLS (or the note that mail is off), in prod

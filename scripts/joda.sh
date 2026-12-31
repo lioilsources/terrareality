@@ -330,10 +330,22 @@ REMOTE
 # migration, api and worker connect as terra_api, terractl works in the api container, a dump of
 # every database is younger than 26 hours, nothing is near its memory limit, the logs of the last
 # 15 minutes have no error, the mail relay speaks TLS (or mail is off); prod also the Temporal
-# databases and the network range. From here: /healthz and the five hosts through the tunnel.
+# databases and the network range. From here: /healthz (waited for up to two minutes, so the check
+# can follow a deploy at once) and the five hosts through the tunnel.
 check() {
-  local p=$1 rc=0
+  local p=$1 rc=0 body='' app api www img s3 code h i
   stack "$p"
+  if ! ssh "$JODA" "test -f $DIR/infra/nas/$ENVF"; then
+    echo "FAIL  missing ~/$DIR/infra/nas/$ENVF on $JODA: this stack was never set up" >&2
+    return 1
+  fi
+  read -r app api www img s3 < <(ssh "$JODA" "set -a; . $DIR/infra/nas/$ENVF; set +a; echo \"\$APP_DOMAIN \$API_DOMAIN \$SITE_DOMAIN \$IMG_DOMAIN \$S3_DOMAIN\"")
+  # Right after a deploy the api needs a moment: /healthz gets two minutes before the rest is judged.
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    body=$(curl -sS -m 10 "https://$api/healthz" 2>&1) || true
+    case $body in *'},"status":"ok"}') break ;; esac
+    if [ "$i" != 12 ]; then sleep 10; fi
+  done
   ssh "$JODA" "bash -s -- $(printf '%q ' "$PROJECT" "$ENVF" "$SITE")" <<'REMOTE' || rc=1
 set -uo pipefail
 project=$1 envf=$2 site=$3
@@ -419,9 +431,6 @@ else
 fi
 exit $fail
 REMOTE
-  local app api www img s3 body code h
-  read -r app api www img s3 < <(ssh "$JODA" "set -a; . $DIR/infra/nas/$ENVF; set +a; echo \"\$APP_DOMAIN \$API_DOMAIN \$SITE_DOMAIN \$IMG_DOMAIN \$S3_DOMAIN\"")
-  body=$(curl -sS -m 20 "https://$api/healthz" 2>&1) || true
   case $body in
     *'},"status":"ok"}') echo "ok    https://$api/healthz" ;;
     *) echo "FAIL  https://$api/healthz: ${body:-no answer}"; rc=1 ;;
