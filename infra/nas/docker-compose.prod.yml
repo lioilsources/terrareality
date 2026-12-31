@@ -16,8 +16,6 @@ x-prod-env: &prod-env
   # No open banking on a stack with real users until a provider is chosen: the web hides
   # "link account" and landlords upload statement files. qa keeps the api's default (mock).
   BANK_PROVIDER: ${BANK_PROVIDER:-off}
-  # Sign-in is by e-mail link: without a relay the mails are only logged and nobody gets in.
-  SMTP_ADDR: ${SMTP_ADDR:?set SMTP_ADDR (the mail relay of this stack)}
 
 services:
   db:

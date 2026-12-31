@@ -113,13 +113,9 @@ func Build(cfg config.Config, log *slog.Logger) (Deps, error) {
 		return d, fmt.Errorf("S3_ENDPOINT is required in %s", cfg.Env)
 	}
 
-	var email notify.Sender = notify.Log{L: log}
-	if cfg.SMTPAddr != "" {
-		m, err := Mailer(cfg)
-		if err != nil {
-			return d, err
-		}
-		email = m
+	email, err := Email(cfg, log)
+	if err != nil {
+		return d, err
 	}
 	var sms notify.Sender = notify.Log{L: log}
 	if cfg.SMSProvider == "mock" {
@@ -218,6 +214,22 @@ func ISIR(cfg config.Config) isir.Checker {
 		return isir.NewClient(cfg.ISIRURL)
 	}
 	return isir.Mock{}
+}
+
+// Email picks the e-mail sender: the SMTP relay when SMTP_ADDR is set,
+// otherwise one that only logs a message's template, subject and masked
+// recipient. A stack without a relay starts and runs, but nothing it "sends"
+// reaches anyone and the text (an invitation or sign-in link) is not in the
+// log either; config.Load reports that outside dev and test.
+func Email(cfg config.Config, log *slog.Logger) (notify.Sender, error) {
+	if cfg.SMTPAddr == "" {
+		return notify.Log{L: log}, nil
+	}
+	m, err := Mailer(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // Mailer builds the SMTP sender from SMTP_ADDR. Outside dev and test the
