@@ -33,6 +33,6 @@
     }
   },
   "devDependencies": {
-    "basic-ftp": "^6.2.3"
+    "basic-ftp": "^6.2.8"
   }
 }
