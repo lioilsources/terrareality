@@ -209,6 +209,48 @@ Cloudflare's free certificate covers one level of subdomains only (`*.example.co
 like `terra-qa-api.example.com`, not `api.qa.example.com`. To take a stack off the internet, stop
 its `cloudflared` service; the tunnel and the records stay.
 
+## Renaming the hosts
+
+A stack that runs can move to other host names (one level under the zone, see above):
+
+    scripts/joda.sh hosts <p> APP_DOMAIN=<new> API_DOMAIN=<new> SITE_DOMAIN=<new> IMG_DOMAIN=<new> S3_DOMAIN=<new> --dry-run
+    scripts/joda.sh hosts <p> APP_DOMAIN=<new> API_DOMAIN=<new> SITE_DOMAIN=<new> IMG_DOMAIN=<new> S3_DOMAIN=<new>
+    make deploy PROFILE=<p> && scripts/joda.sh check <p>
+
+`hosts` takes any of the five names. On JODA it points the new names at the stack's tunnel (a
+CNAME each; an existing record of that name is replaced, the records of the former names stay),
+writes them into `.env.<p>` and keeps each former name as `OLD_APP_DOMAIN`, `OLD_API_DOMAIN`,
+`OLD_SITE_DOMAIN`, `OLD_IMG_DOMAIN` or `OLD_S3_DOMAIN`. It prints host names only, restarts
+nothing and can be run again; DNS is the owner's step, so the owner runs it. A stack without a
+tunnel gets the env file changed and a note that the records are yours to set.
+
+Everything that carries a host name is derived from those five lines when the stack is deployed:
+the origins the web server, the api (CORS, sign-in redirects) and Centrifugo accept, the CSP, the
+links in e-mails (`WEB_BASE_URL`, the app host), the address presigned media URLs are signed for
+(`S3_ENDPOINT`) and the static site, which is built again with the new api and app addresses.
+Nothing is baked into an image. A value written by hand that still holds a former name is listed
+by `hosts`.
+
+Caddy answers a former name with a redirect (307) to the same path and query on the new one, so a
+link in an e-mail that was already sent still opens; `check` asks every former name for it.
+Cookies and browser notifications belong to a host: everybody signs in again on the new app host
+and allows notifications there again, and a media link signed for the former S3 host is refused
+(pages get fresh ones). Mobile builds carry the api address
+(`vars.API_URL` in CI) and need a new build. When the transition is over, remove the `OLD_*`
+lines from `.env.<p>`, deploy, and delete the old DNS records.
+
+## Rotating the Temporal password
+
+    scripts/joda.sh rotate-temporal-password prod
+
+makes a new password for the PostgreSQL role `temporal` on JODA and never shows it: the value is
+not in the output, not in an argument of a process and not in the database log. Order: `ALTER
+ROLE`, a sign-in with the new value, `.env.prod`, Temporal started again with it (Temporal is
+away for a minute or two; reminders wait and catch up). When a step fails, the role, the file and
+Temporal go back to the former value and the command ends with 1. The `db` container and the two
+Temporal one-shots still carry the former value in their environment (`docker inspect` shows
+it) until the next `make deploy PROFILE=prod` recreates them, so deploy after a rotation.
+
 ## Backups
 
 The `backup` service writes `pg_dump -Fc` to `$TERRA_POOL_DIR/backups` once a day

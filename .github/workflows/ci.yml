@@ -240,6 +240,16 @@ jobs:
       IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY || format('ghcr.io/{0}', github.repository_owner) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The NAS stack's Caddyfile is valid, with and without renamed hosts (scripts/joda.sh hosts)
+        run: |
+          image=$(sed -n 's/^ *image: \(caddy:[0-9.]*\)$/\1/p' infra/nas/docker-compose.yml)
+          hosts="-e APP_DOMAIN=app.example.test -e API_DOMAIN=api.example.test -e SITE_DOMAIN=www.example.test -e IMG_DOMAIN=img.example.test -e S3_DOMAIN=s3.example.test"
+          former="-e OLD_APP_DOMAIN=old-app.example.test -e OLD_API_DOMAIN=old-api.example.test -e OLD_SITE_DOMAIN=old-www.example.test -e OLD_IMG_DOMAIN=old-img.example.test -e OLD_S3_DOMAIN=old-s3.example.test"
+          for extra in "-e SITE_SCHEME=http://" "-e SITE_SCHEME=http:// $former" "-e SITE_SCHEME="; do
+            # shellcheck disable=SC2086
+            docker run --rm -v "$PWD/infra/nas/Caddyfile:/etc/caddy/Caddyfile:ro" $hosts $extra "${image:?no caddy image in the compose file}" \
+              caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
       - name: Build terra/api (version info for /v1/version, logs and Sentry)
         run: |
           docker build -t terra/api \

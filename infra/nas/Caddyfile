@@ -134,3 +134,36 @@
 	}
 	reverse_proxy s3:8333
 }
+
+# Hosts that were renamed (OLD_*_DOMAIN, set by `scripts/joda.sh hosts`): the former name answers
+# with a redirect to the current one, path and query kept, so a link in an e-mail that was already
+# sent (invitation, sign-in, reminder) still opens. 307: the method is kept and no browser
+# remembers the answer, so a host can be renamed back. Every link the api writes is on the app
+# host; the other four are here so that no former name ends in an error.
+# Without a rename the names are placeholders nobody resolves (also set in docker-compose.yml,
+# because an empty variable is not an unset one here).
+(moved) {
+	import security_headers
+	import access_log
+	redir https://{args[0]}{uri} 307
+}
+
+{$SITE_SCHEME}{$OLD_APP_DOMAIN:old-app.localhost} {
+	import moved {$APP_DOMAIN}
+}
+
+{$SITE_SCHEME}{$OLD_API_DOMAIN:old-api.localhost} {
+	import moved {$API_DOMAIN}
+}
+
+{$SITE_SCHEME}{$OLD_SITE_DOMAIN:old-site.localhost} {
+	import moved {$SITE_DOMAIN}
+}
+
+{$SITE_SCHEME}{$OLD_IMG_DOMAIN:old-img.localhost} {
+	import moved {$IMG_DOMAIN}
+}
+
+{$SITE_SCHEME}{$OLD_S3_DOMAIN:old-s3.localhost} {
+	import moved {$S3_DOMAIN}
+}
