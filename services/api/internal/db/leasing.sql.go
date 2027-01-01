@@ -305,6 +305,36 @@ func (q *Queries) ConfirmSettlement(ctx context.Context, arg ConfirmSettlementPa
 	return result.RowsAffected(), nil
 }
 
+const countAccountMatchesElsewhere = `-- name: CountAccountMatchesElsewhere :one
+SELECT count(*) FROM bank_transactions t JOIN obligation_splits s ON s.id = t.split_id
+WHERE t.connection_id = ANY($1::uuid[]) AND NOT (s.lease_id = ANY($2::uuid[]))
+`
+
+type CountAccountMatchesElsewhereParams struct {
+	Connections []uuid.UUID `json:"connections"`
+	Leases      []uuid.UUID `json:"leases"`
+}
+
+// Transactions of the accounts that are matched to a share of a lease outside
+// the given ones.
+func (q *Queries) CountAccountMatchesElsewhere(ctx context.Context, arg CountAccountMatchesElsewhereParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccountMatchesElsewhere, arg.Connections, arg.Leases)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countAccountTransactions = `-- name: CountAccountTransactions :one
+SELECT count(*) FROM bank_transactions WHERE connection_id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountAccountTransactions(ctx context.Context, connections []uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccountTransactions, connections)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countLeaseDocuments = `-- name: CountLeaseDocuments :one
 SELECT count(*)::int FROM lease_documents WHERE lease_id = $1
 `
@@ -550,6 +580,19 @@ func (q *Queries) DebtByParty(ctx context.Context, arg DebtByPartyParams) ([]Deb
 	return items, nil
 }
 
+const deleteBankConnections = `-- name: DeleteBankConnections :execrows
+DELETE FROM bank_connections WHERE id = ANY($1::uuid[])
+`
+
+// Their transactions go with them (ON DELETE CASCADE).
+func (q *Queries) DeleteBankConnections(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBankConnections, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteLeaseTenants = `-- name: DeleteLeaseTenants :exec
 DELETE FROM lease_parties WHERE lease_id = $1 AND role <> 'landlord'
 `
@@ -557,6 +600,20 @@ DELETE FROM lease_parties WHERE lease_id = $1 AND role <> 'landlord'
 func (q *Queries) DeleteLeaseTenants(ctx context.Context, leaseID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteLeaseTenants, leaseID)
 	return err
+}
+
+const deleteLeases = `-- name: DeleteLeases :execrows
+DELETE FROM leases WHERE id = ANY($1::uuid[])
+`
+
+// Parties, events, obligations, shares and ledger entries go with them (ON
+// DELETE CASCADE). Only for rehearsal data (leasing.PurgeSynthetic).
+func (q *Queries) DeleteLeases(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLeases, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const firstOrgOwner = `-- name: FirstOrgOwner :one
@@ -1375,6 +1432,44 @@ func (q *Queries) LeaseTenantLocale(ctx context.Context, id uuid.UUID) (string, 
 	var locale string
 	err := row.Scan(&locale)
 	return locale, err
+}
+
+const leasesBeyondRehearsal = `-- name: LeasesBeyondRehearsal :many
+SELECT l.id FROM leases l
+WHERE l.id = ANY($1::uuid[])
+  AND (EXISTS (SELECT 1 FROM lease_parties p WHERE p.lease_id = l.id AND p.role <> 'landlord'
+         AND (p.user_id IS NOT NULL OR p.invited_at IS NOT NULL
+              OR (p.email IS NOT NULL AND p.email::text NOT ILIKE '%@' || $2::text)))
+    OR EXISTS (SELECT 1 FROM lease_documents d WHERE d.lease_id = l.id))
+ORDER BY l.code
+`
+
+type LeasesBeyondRehearsalParams struct {
+	Ids    []uuid.UUID `json:"ids"`
+	Domain string      `json:"domain"`
+}
+
+// Of the given leases, those that are more than rehearsal data: a tenant-side
+// party with an account, an invitation or an address outside the reserved
+// domain, or an uploaded document.
+func (q *Queries) LeasesBeyondRehearsal(ctx context.Context, arg LeasesBeyondRehearsalParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, leasesBeyondRehearsal, arg.Ids, arg.Domain)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const linkedBankConnections = `-- name: LinkedBankConnections :many
@@ -2684,6 +2779,127 @@ func (q *Queries) SetTransactionMatch(ctx context.Context, arg SetTransactionMat
 		arg.MatchNote,
 	)
 	return err
+}
+
+const statementAccountsByIBAN = `-- name: StatementAccountsByIBAN :many
+SELECT id, org_id, provider, institution_id, requisition_id, account_id, iban, status, last_synced_at, created_by, created_at, import_mapping FROM bank_connections WHERE org_id = $1 AND iban = $2 AND provider = 'file' ORDER BY created_at FOR UPDATE
+`
+
+type StatementAccountsByIBANParams struct {
+	OrgID uuid.UUID `json:"org_id"`
+	Iban  string    `json:"iban"`
+}
+
+// System context (terractl leases purge-synth): the organization's accounts
+// fed by statement files with this IBAN, locked.
+func (q *Queries) StatementAccountsByIBAN(ctx context.Context, arg StatementAccountsByIBANParams) ([]BankConnection, error) {
+	rows, err := q.db.Query(ctx, statementAccountsByIBAN, arg.OrgID, arg.Iban)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BankConnection{}
+	for rows.Next() {
+		var i BankConnection
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Provider,
+			&i.InstitutionID,
+			&i.RequisitionID,
+			&i.AccountID,
+			&i.Iban,
+			&i.Status,
+			&i.LastSyncedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ImportMapping,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const syntheticLeasesForPurge = `-- name: SyntheticLeasesForPurge :many
+SELECT id, org_id, listing_id, application_id, code, jurisdiction_code, currency, state, template, template_version, property_address, unit_label, starts_on, ends_on, rent_amount, services_amount, deposit_amount, due_day, notice_months, payee_iban, payee_name, clauses, terms, change_request, notice_on, workflow_id, created_by, created_at, updated_at, signed_at, unit_id, admin_path, lat, lng, origin, cutover_on, variable_symbol, deposit_held, contract_media_id, tenant_locale FROM leases
+WHERE org_id = $1 AND origin = 'imported' AND payee_iban = $2 AND payee_name = $3
+ORDER BY code
+FOR UPDATE
+`
+
+type SyntheticLeasesForPurgeParams struct {
+	OrgID     uuid.UUID `json:"org_id"`
+	PayeeIban string    `json:"payee_iban"`
+	PayeeName string    `json:"payee_name"`
+}
+
+// System context (terractl leases purge-synth): the organization's leases with
+// the marks of terractl leases synth (imported, paid to the generator's
+// documentation account under its payee name), whatever their state, locked.
+func (q *Queries) SyntheticLeasesForPurge(ctx context.Context, arg SyntheticLeasesForPurgeParams) ([]Lease, error) {
+	rows, err := q.db.Query(ctx, syntheticLeasesForPurge, arg.OrgID, arg.PayeeIban, arg.PayeeName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Lease{}
+	for rows.Next() {
+		var i Lease
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.ListingID,
+			&i.ApplicationID,
+			&i.Code,
+			&i.JurisdictionCode,
+			&i.Currency,
+			&i.State,
+			&i.Template,
+			&i.TemplateVersion,
+			&i.PropertyAddress,
+			&i.UnitLabel,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.RentAmount,
+			&i.ServicesAmount,
+			&i.DepositAmount,
+			&i.DueDay,
+			&i.NoticeMonths,
+			&i.PayeeIban,
+			&i.PayeeName,
+			&i.Clauses,
+			&i.Terms,
+			&i.ChangeRequest,
+			&i.NoticeOn,
+			&i.WorkflowID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SignedAt,
+			&i.UnitID,
+			&i.AdminPath,
+			&i.Lat,
+			&i.Lng,
+			&i.Origin,
+			&i.CutoverOn,
+			&i.VariableSymbol,
+			&i.DepositHeld,
+			&i.ContractMediaID,
+			&i.TenantLocale,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const systemSetLeaseState = `-- name: SystemSetLeaseState :exec

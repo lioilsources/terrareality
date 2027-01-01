@@ -73,6 +73,10 @@ type Querier interface {
 	ConversationParties(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error)
 	// RÚIAN ---------------------------------------------------------------------
 	CopyRuianStaging(ctx context.Context, arg []CopyRuianStagingParams) (int64, error)
+	// Transactions of the accounts that are matched to a share of a lease outside
+	// the given ones.
+	CountAccountMatchesElsewhere(ctx context.Context, arg CountAccountMatchesElsewhereParams) (int64, error)
+	CountAccountTransactions(ctx context.Context, connections []uuid.UUID) (int64, error)
 	CountAdminUnits(ctx context.Context) (int64, error)
 	CountLeaseDocuments(ctx context.Context, leaseID uuid.UUID) (int32, error)
 	CountLeaseEventsSince(ctx context.Context, arg CountLeaseEventsSinceParams) (int32, error)
@@ -148,11 +152,16 @@ type Querier interface {
 	DecideFilterProposal(ctx context.Context, arg DecideFilterProposalParams) (int64, error)
 	DecideModerationCase(ctx context.Context, arg DecideModerationCaseParams) (int64, error)
 	DecideSuggestion(ctx context.Context, arg DecideSuggestionParams) (int64, error)
+	// Their transactions go with them (ON DELETE CASCADE).
+	DeleteBankConnections(ctx context.Context, ids []uuid.UUID) (int64, error)
 	DeleteExpiredAuthTokens(ctx context.Context) (int64, error)
 	// Housekeeping (cleanup job): sessions expired or revoked more than 30 days
 	// ago. The window keeps recent ones for "where was I signed in" questions.
 	DeleteExpiredSessions(ctx context.Context) (int64, error)
 	DeleteLeaseTenants(ctx context.Context, leaseID uuid.UUID) error
+	// Parties, events, obligations, shares and ledger entries go with them (ON
+	// DELETE CASCADE). Only for rehearsal data (leasing.PurgeSynthetic).
+	DeleteLeases(ctx context.Context, ids []uuid.UUID) (int64, error)
 	DeleteListingSearch(ctx context.Context, listingID uuid.UUID) error
 	DeleteMedia(ctx context.Context, arg DeleteMediaParams) (string, error)
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
@@ -335,6 +344,10 @@ type Querier interface {
 	// (a tenant does not see the organization's row: cs then, and it is the
 	// landlord who needs the answer).
 	LeaseTenantLocale(ctx context.Context, id uuid.UUID) (string, error)
+	// Of the given leases, those that are more than rehearsal data: a tenant-side
+	// party with an account, an invitation or an address outside the reserved
+	// domain, or an uploaded document.
+	LeasesBeyondRehearsal(ctx context.Context, arg LeasesBeyondRehearsalParams) ([]uuid.UUID, error)
 	LeaveGroup(ctx context.Context, arg LeaveGroupParams) (int64, error)
 	// Connections the periodic sync reads; file accounts have no provider behind them.
 	LinkedBankConnections(ctx context.Context) ([]BankConnection, error)
@@ -649,8 +662,15 @@ type Querier interface {
 	// Leases whose score is missing, older than a new event, a day old or from
 	// an older model (the recompute job runs every minute).
 	StaleRiskLeaseIDs(ctx context.Context, modelVersion string) ([]uuid.UUID, error)
+	// System context (terractl leases purge-synth): the organization's accounts
+	// fed by statement files with this IBAN, locked.
+	StatementAccountsByIBAN(ctx context.Context, arg StatementAccountsByIBANParams) ([]BankConnection, error)
 	SubmitApplication(ctx context.Context, id uuid.UUID) (int64, error)
 	SuspendMessaging(ctx context.Context, id uuid.UUID) error
+	// System context (terractl leases purge-synth): the organization's leases with
+	// the marks of terractl leases synth (imported, paid to the generator's
+	// documentation account under its payee name), whatever their state, locked.
+	SyntheticLeasesForPurge(ctx context.Context, arg SyntheticLeasesForPurgeParams) ([]Lease, error)
 	SystemConversationSummary(ctx context.Context, id uuid.UUID) (SystemConversationSummaryRow, error)
 	SystemGetApplication(ctx context.Context, id uuid.UUID) (SystemGetApplicationRow, error)
 	SystemGetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error)

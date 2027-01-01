@@ -412,6 +412,50 @@ WHERE l.org_id = $1 AND l.origin = 'imported' AND l.state IN ('signed', 'active'
   AND NOT EXISTS (SELECT 1 FROM obligation_splits s WHERE s.lease_id = l.id AND s.paid_amount > 0)
 ORDER BY l.code;
 
+-- name: SyntheticLeasesForPurge :many
+-- System context (terractl leases purge-synth): the organization's leases with
+-- the marks of terractl leases synth (imported, paid to the generator's
+-- documentation account under its payee name), whatever their state, locked.
+SELECT * FROM leases
+WHERE org_id = $1 AND origin = 'imported' AND payee_iban = $2 AND payee_name = $3
+ORDER BY code
+FOR UPDATE;
+
+-- name: LeasesBeyondRehearsal :many
+-- Of the given leases, those that are more than rehearsal data: a tenant-side
+-- party with an account, an invitation or an address outside the reserved
+-- domain, or an uploaded document.
+SELECT l.id FROM leases l
+WHERE l.id = ANY(sqlc.arg(ids)::uuid[])
+  AND (EXISTS (SELECT 1 FROM lease_parties p WHERE p.lease_id = l.id AND p.role <> 'landlord'
+         AND (p.user_id IS NOT NULL OR p.invited_at IS NOT NULL
+              OR (p.email IS NOT NULL AND p.email::text NOT ILIKE '%@' || sqlc.arg(domain)::text)))
+    OR EXISTS (SELECT 1 FROM lease_documents d WHERE d.lease_id = l.id))
+ORDER BY l.code;
+
+-- name: StatementAccountsByIBAN :many
+-- System context (terractl leases purge-synth): the organization's accounts
+-- fed by statement files with this IBAN, locked.
+SELECT * FROM bank_connections WHERE org_id = $1 AND iban = $2 AND provider = 'file' ORDER BY created_at FOR UPDATE;
+
+-- name: CountAccountTransactions :one
+SELECT count(*) FROM bank_transactions WHERE connection_id = ANY(sqlc.arg(connections)::uuid[]);
+
+-- name: CountAccountMatchesElsewhere :one
+-- Transactions of the accounts that are matched to a share of a lease outside
+-- the given ones.
+SELECT count(*) FROM bank_transactions t JOIN obligation_splits s ON s.id = t.split_id
+WHERE t.connection_id = ANY(sqlc.arg(connections)::uuid[]) AND NOT (s.lease_id = ANY(sqlc.arg(leases)::uuid[]));
+
+-- name: DeleteBankConnections :execrows
+-- Their transactions go with them (ON DELETE CASCADE).
+DELETE FROM bank_connections WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: DeleteLeases :execrows
+-- Parties, events, obligations, shares and ledger entries go with them (ON
+-- DELETE CASCADE). Only for rehearsal data (leasing.PurgeSynthetic).
+DELETE FROM leases WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: SetLeaseContractScan :exec
 UPDATE leases SET contract_media_id = $2 WHERE id = $1;
 

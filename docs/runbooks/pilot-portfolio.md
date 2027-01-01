@@ -240,6 +240,19 @@ startů naráz nevešlo do časového limitu: 42 z nich potřebovalo víc pokus�
 Upomínky a rent roll na QA zkouška neověřila: první upomínka syntetických nájmů vychází až na další
 dny a rent roll chce přihlášeného člena organizace. Obojí kryjí testy výše.
 
+**Úklid po zkoušce.** Syntetické nájmy smaže jeden příkaz, i ty zrušené a ty se spárovanou platbou,
+a s nimi účet pro výpisy s dokumentačním IBAN a jeho pohyby:
+
+    terractl leases purge-synth --org <id organizace> --dry-run
+    terractl leases purge-synth --org <id organizace>
+
+Pozná je podle účtu a jména příjemce z generátoru (`leases synth` bez `--payee-iban` a
+`--payee-name`). Jiných nájmů se nedotkne. Nesmaže nic a řekne proč, když má některý syntetický
+nájem nájemníka s účtem, pozvánkou nebo adresou mimo `example.test`, nahraný dokument, nebo když je
+pohyb toho účtu spárovaný na jiný nájem. Do té doby upomínky syntetických nájmů chodí členům
+organizace (nájemníkům bez účtu nikdy): první týden po splatnosti nezaplaceného předpisu. V auditu
+zůstane jeden záznam organizace; smazané nájmy už historii nemají.
+
 ## 7. Když se něco pokazí
 
 - **Spark nebo brána modelu neběží**: pilotní cesta model nevolá (`TestLLMOutage`). Import,
