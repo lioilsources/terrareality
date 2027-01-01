@@ -68,6 +68,14 @@ services:
       SITE_DOMAIN: ${SITE_DOMAIN}
       IMG_DOMAIN: ${IMG_DOMAIN:?set IMG_DOMAIN}
       S3_DOMAIN: ${S3_DOMAIN:?set S3_DOMAIN}
+      # Former names of the hosts after a rename (`scripts/joda.sh hosts` writes them): Caddy
+      # redirects them to the current ones. Unset: a name nobody resolves, so the Caddyfile
+      # needs no second variant (.localhost gets Caddy's internal certificate, no ACME order).
+      OLD_APP_DOMAIN: ${OLD_APP_DOMAIN:-old-app.localhost}
+      OLD_API_DOMAIN: ${OLD_API_DOMAIN:-old-api.localhost}
+      OLD_SITE_DOMAIN: ${OLD_SITE_DOMAIN:-old-site.localhost}
+      OLD_IMG_DOMAIN: ${OLD_IMG_DOMAIN:-old-img.localhost}
+      OLD_S3_DOMAIN: ${OLD_S3_DOMAIN:-old-s3.localhost}
       # "http://" behind a TLS-terminating tunnel (docker-compose.tunnel.yml), empty = Let's Encrypt.
       SITE_SCHEME: ${SITE_SCHEME:-}
       # App links (docs/runbooks/launch.md section 8)

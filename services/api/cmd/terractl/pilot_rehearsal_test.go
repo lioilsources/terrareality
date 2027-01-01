@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,7 +26,8 @@ import (
 // database (TEST_DATABASE_URL): a synthetic portfolio is written, checked
 // and imported; a synthetic statement of the month is written, previewed and
 // imported, and read again adds nothing; a broken statement is refused with
-// the line; the leases nobody paid are cancelled as a wrong import.
+// the line; the leases nobody paid are cancelled as a wrong import; in the
+// end the rehearsal data is purged and the leases of another account stay.
 //
 // The commands run as a login role in terra_service, the way terractl runs
 // in the api container of a deployed stack (DATABASE_URL there is the
@@ -185,6 +187,107 @@ func TestPilotRehearsalCLI(t *testing.T) {
 	}
 	if err := cancelImports(ctx, svc, name, []string{"no-such-lease"}, "x", false, &out); err == nil {
 		t.Fatal("an unknown lease reference was accepted")
+	}
+
+	// leases purge-synth ends the rehearsal: the generator's leases go for
+	// good, cancelled and paid ones alike, with the statement account. Two
+	// leases paid to another account stand for a real portfolio and stay.
+	other := filepath.Join(dir, "other.csv")
+	if err := synthLeases([]string{"--count", "2", "--seed", "9", "--cutover", cutover.Format("2006-01-02"),
+		"--payee-iban", "CZ4701000000001234567890", "--payee-name", "Jiná správa s.r.o.", "--first-vs", "8800000001",
+		"--out", other}, now, &out); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = importLeases(ctx, svc, name, f, false, now, &out)
+	f.Close()
+	if err != nil {
+		t.Fatalf("import of the leases that stay: %v\n%s", err, out.String())
+	}
+	const (
+		allLeases = "SELECT count(*) FROM leases WHERE org_id = $1"
+		kept      = `SELECT (SELECT count(*) FROM lease_parties p JOIN leases l ON l.id = p.lease_id WHERE l.org_id = $1 AND l.payee_iban <> '` + leasing.SynthIBAN + `')
+			+ 100 * (SELECT count(*) FROM payment_obligations b JOIN leases l ON l.id = b.lease_id WHERE l.org_id = $1 AND l.payee_iban <> '` + leasing.SynthIBAN + `')
+			+ 10000 * (SELECT count(*) FROM lease_events e JOIN leases l ON l.id = e.lease_id WHERE l.org_id = $1 AND l.payee_iban <> '` + leasing.SynthIBAN + `')
+			+ 1000000 * (SELECT count(*) FROM ledger_entries e JOIN leases l ON l.id = e.lease_id WHERE l.org_id = $1 AND l.payee_iban <> '` + leasing.SynthIBAN + `')`
+		everything = `SELECT (SELECT count(*) FROM lease_parties WHERE org_id = $1) + 100 * (SELECT count(*) FROM payment_obligations WHERE org_id = $1)
+			+ 10000 * (SELECT count(*) FROM lease_events WHERE org_id = $1) + 1000000 * (SELECT count(*) FROM ledger_entries WHERE org_id = $1)`
+		purges = "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'lease.purge_synthetic'"
+	)
+	keptBefore := count(kept)
+	if keptBefore%100 == 0 || keptBefore < 100 {
+		t.Fatalf("the leases that stay have no parties or no obligations (%d)", keptBefore)
+	}
+	unchanged := func(step string) {
+		t.Helper()
+		if count(allLeases) != leases+2 || count(transactions) != stored || count(kept) != keptBefore || count(purges) != 0 {
+			t.Fatalf("%s changed something: %d leases, %d transactions, %d purge records", step, count(allLeases), count(transactions), count(purges))
+		}
+	}
+	// A tenant with a real address makes a lease more than rehearsal data: nothing is deleted.
+	var party uuid.UUID
+	var email *string
+	if err := pool.QueryRow(ctx, `SELECT p.id, p.email::text FROM lease_parties p JOIN leases l ON l.id = p.lease_id
+		WHERE l.org_id = $1 AND l.payee_iban = $2 AND p.role <> 'landlord' ORDER BY l.code, p.position LIMIT 1`, o.ID, leasing.SynthIBAN).
+		Scan(&party, &email); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE lease_parties SET email = 'najemnik@example.org' WHERE id = $1", party); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := purgeSynth(ctx, svc, name, false, &out); err == nil || !strings.Contains(err.Error(), "more than rehearsal data") {
+		t.Fatalf("purge-synth with a real tenant address: %v\n%s", err, out.String())
+	}
+	unchanged("a refused purge (real address)")
+	if _, err := pool.Exec(ctx, "UPDATE lease_parties SET email = $2 WHERE id = $1", party, email); err != nil {
+		t.Fatal(err)
+	}
+	// A payment of the statement account matched to a lease that stays: nothing is deleted.
+	var tx uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM bank_transactions WHERE org_id = $1 AND split_id IS NULL ORDER BY id LIMIT 1", o.ID).Scan(&tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE bank_transactions SET split_id = (SELECT s.id FROM obligation_splits s JOIN leases l ON l.id = s.lease_id
+		WHERE l.org_id = $2 AND l.payee_iban <> $3 ORDER BY s.id LIMIT 1) WHERE id = $1`, tx, o.ID, leasing.SynthIBAN); err != nil {
+		t.Fatal(err)
+	}
+	if err := purgeSynth(ctx, svc, name, false, &out); err == nil || !strings.Contains(err.Error(), "matched to other leases") {
+		t.Fatalf("purge-synth with a payment matched elsewhere: %v\n%s", err, out.String())
+	}
+	unchanged("a refused purge (payment matched elsewhere)")
+	if _, err := pool.Exec(ctx, "UPDATE bank_transactions SET split_id = NULL WHERE id = $1", tx); err != nil {
+		t.Fatal(err)
+	}
+	// Dry run, then for good; the second time there is nothing left.
+	out.Reset()
+	if err := purgeSynth(ctx, svc, name, true, &out); err != nil ||
+		!strings.Contains(out.String(), fmt.Sprintf("dry run: %d synthetic leases", leases)) ||
+		!strings.Contains(out.String(), fmt.Sprintf("1 statement accounts and %d transactions", stored)) {
+		t.Fatalf("purge-synth --dry-run: %v\n%s", err, out.String())
+	}
+	unchanged("purge-synth --dry-run")
+	out.Reset()
+	if err := purgeSynth(ctx, svc, o.ID.String(), false, &out); err != nil || !strings.Contains(out.String(), "deleted for good") {
+		t.Fatalf("purge-synth: %v\n%s", err, out.String())
+	}
+	t.Logf("pilot rehearsal (CLI): %s", strings.TrimSpace(out.String()))
+	if count(allLeases) != 2 || count(transactions) != 0 || count("SELECT count(*) FROM bank_connections WHERE org_id = $1") != 0 {
+		t.Fatalf("after purge-synth: %d leases, %d transactions", count(allLeases), count(transactions))
+	}
+	// Parties, obligations, events and ledger entries: those of the two leases are untouched and
+	// the organization has no other left.
+	if count(kept) != keptBefore || count(everything) != keptBefore {
+		t.Fatalf("the leases that stay: %d before, %d after, %d rows of the organization in all", keptBefore, count(kept), count(everything))
+	}
+	if count(purges) != 1 {
+		t.Fatalf("%d audit records of the purge", count(purges))
+	}
+	if err := purgeSynth(ctx, svc, name, false, &out); err == nil || !strings.Contains(err.Error(), "has no lease of terractl leases synth") {
+		t.Fatalf("purge-synth on an organization without rehearsal data: %v", err)
 	}
 }
 

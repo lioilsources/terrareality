@@ -12,6 +12,13 @@
 #                                  the stack's Cloudflare Tunnel from the hosts in its env file:
 #                                  tunnel terra-<profile>, one CNAME per host, credentials and
 #                                  config in infra/nas/cloudflared (the owner runs it once)
+#   joda.sh hosts qa|prod NAME=host ... [--dry-run]
+#                                  rename hosts of a running stack (APP_DOMAIN, API_DOMAIN,
+#                                  SITE_DOMAIN, IMG_DOMAIN, S3_DOMAIN): CNAME to the stack's tunnel,
+#                                  env file, former names kept as redirects (the owner runs it)
+#   joda.sh rotate-temporal-password prod
+#                                  a new password of the role `temporal`, made on JODA and never
+#                                  printed: role, env file, Temporal; back to the former on failure
 #   joda.sh check qa|prod          read-only look at a deployed stack: containers, schema, roles,
 #                                  backups, mail, public hosts; exit 1 when something is wrong
 #   joda.sh images                 build terra/{api,web,vision} on JODA
@@ -175,6 +182,13 @@ case ":${COMPOSE_FILE:-}:" in
     cfg=cloudflared/${CLOUDFLARED_CONFIG:-config.yml}
     [ -f "$cfg" ] || { echo "missing infra/nas/$cfg: set up the tunnel first (scripts/joda.sh tunnel, README \"Behind a Cloudflare Tunnel\")" >&2; exit 1; } ;;
 esac
+# A former name (OLD_*_DOMAIN, scripts/joda.sh hosts) that is also a current one would be two
+# sites with one address: Caddy does not start with that.
+twice=$(printf '%s\n' "${APP_DOMAIN:-}" "${API_DOMAIN:-}" "${SITE_DOMAIN:-}" "${IMG_DOMAIN:-}" "${S3_DOMAIN:-}" \
+  "${OLD_APP_DOMAIN:-}" "${OLD_API_DOMAIN:-}" "${OLD_SITE_DOMAIN:-}" "${OLD_IMG_DOMAIN:-}" "${OLD_S3_DOMAIN:-}" \
+  | sort | uniq -d | tr -s '\n' ' ')
+twice=${twice# }
+[ -z "$twice" ] || { echo "$envf uses a host name twice: $twice(a former name must differ from every current one)" >&2; exit 1; }
 # Docker creates a missing bind-mount source as root, and the dumps are written by BACKUP_UID.
 if [ -n "${TERRA_DB_DIR:-}" ]; then mkdir -p "$TERRA_DB_DIR"; fi
 if [ -n "${TERRA_POOL_DIR:-}" ]; then mkdir -p "$TERRA_POOL_DIR/media" "$TERRA_POOL_DIR/backups"; fi
@@ -325,6 +339,232 @@ echo "tunnel $name is set up: infra/nas/$cfg, $# hosts"
 REMOTE
 }
 
+# Renames hosts of a stack that already runs: NAME=host for any of APP_DOMAIN, API_DOMAIN,
+# SITE_DOMAIN, IMG_DOMAIN and S3_DOMAIN. On JODA it points the new names at the stack's tunnel
+# (CNAME; the records of the former names stay), writes them into the env file and keeps each
+# former name as OLD_<NAME>, which Caddy answers with a redirect to the new one: a link in an
+# e-mail that was already sent still opens. Nothing is restarted, the next deploy applies it.
+# DNS is the owner's, so the owner runs it. It can be run again. --dry-run prints the plan.
+hosts() {
+  local p=$1; shift
+  stack "$p"
+  local dry=apply kv given=''
+  local re='^(APP|API|SITE|IMG|S3)_DOMAIN=[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+  for kv in "$@"; do
+    if [ "$kv" = --dry-run ]; then dry=--dry-run; continue; fi
+    if ! [[ $kv =~ $re ]]; then
+      echo "hosts takes APP_DOMAIN|API_DOMAIN|SITE_DOMAIN|IMG_DOMAIN|S3_DOMAIN=<host name> and --dry-run, got '$kv'" >&2; exit 2
+    fi
+    given="$given $kv"
+  done
+  [ -n "$given" ] || { echo "hosts: give at least one NAME=<host name>" >&2; exit 2; }
+  # shellcheck disable=SC2086
+  ssh "$JODA" "bash -s -- $(printf '%q ' "$p" "$ENVF" "$dry" $given)" <<'REMOTE'
+set -euo pipefail
+p=$1 envf=$2 dry=$3; shift 3
+cd ~/deploy/terrareality/infra/nas
+[ -f "$envf" ] || { echo "missing $envf on $(hostname): this stack was never set up" >&2; exit 1; }
+umask 077
+# A value of the env file as bash and docker compose read it (other names may be used in it).
+# The changes are made in a copy that replaces the file in one step at the end.
+file=$envf
+value() { (set -a; . "./$file"; set +a; printf '%s' "${!1:-}"); }
+all='APP_DOMAIN API_DOMAIN SITE_DOMAIN IMG_DOMAIN S3_DOMAIN'
+changes= formers= after=
+for name in $all; do
+  cur=$(value "$name") new=$cur
+  for kv in "$@"; do
+    if [ "${kv%%=*}" = "$name" ]; then new=${kv#*=}; fi
+  done
+  after="$after $new"
+  [ "$new" != "$cur" ] || continue
+  echo "$name: ${cur:-not set} -> $new"
+  changes="$changes $name=$new"
+  formers="$formers ${cur:--}"
+done
+# shellcheck disable=SC2086
+twice=$(printf '%s\n' $after | sort | uniq -d | tr '\n' ' ')
+[ -z "$twice" ] || { echo "two hosts would share one name: $twice" >&2; exit 1; }
+[ -n "$changes" ] || echo "$envf has these names already"
+id=
+case ":$(value COMPOSE_FILE):" in
+  *:docker-compose.tunnel.yml:*)
+    cfg=$(value CLOUDFLARED_CONFIG)
+    cfg=cloudflared/${cfg:-config.yml}
+    id=$(sed -n 's/^tunnel: *//p' "$cfg" 2>/dev/null | head -n 1) || true
+    [ -n "$id" ] || { echo "no tunnel in infra/nas/$cfg: scripts/joda.sh tunnel $p sets it up first" >&2; exit 1; } ;;
+esac
+# A value written by hand may hold a former name (the example file derives them all from the five).
+leftovers() {
+  local old left
+  for old in $formers; do
+    [ "$old" != - ] || continue
+    left=$(grep -F -- "$old" "$file" | cut -d= -f1 | grep -v -E '^(OLD_)?(APP|API|SITE|IMG|S3)_DOMAIN$' | tr '\n' ' ' || true)
+    [ -z "$left" ] || echo "note: $old $1 in: $left(edit $envf)"
+  done
+}
+if [ "$dry" = --dry-run ]; then
+  if [ -n "$id" ]; then echo "would point at this stack's tunnel (CNAME, an existing record of that name is replaced):$(printf ' %s' "${@#*=}")"
+  else echo "this stack has no tunnel: the DNS records of the new names are yours to set"; fi
+  [ -z "$changes" ] || echo "would write the new names into $envf and keep the former ones as OLD_<NAME> (redirects after the next deploy)"
+  leftovers "would stay written"
+  exit 0
+fi
+if [ -n "$id" ]; then
+  command -v cloudflared >/dev/null || { echo "cloudflared is not installed on $(hostname)" >&2; exit 1; }
+  [ -f ~/.cloudflared/cert.pem ] || { echo "no ~/.cloudflared/cert.pem on $(hostname): cloudflared tunnel login first" >&2; exit 1; }
+  # An existing ~/.cloudflared/config.yml with `tunnel:` would win over the arguments.
+  empty=$(mktemp --suffix .yml)
+  trap 'rm -f "$empty" "$envf.hosts" "$envf.hosts.tmp"' EXIT
+  echo '{}' > "$empty"
+  for kv in "$@"; do
+    # This script arrives on stdin, so no command may read it.
+    cloudflared --config "$empty" tunnel route dns --overwrite-dns "$id" "${kv#*=}" </dev/null
+  done
+else
+  trap 'rm -f "$envf.hosts" "$envf.hosts.tmp"' EXIT
+  echo "note: this stack has no tunnel: point the DNS records of the new names at this box yourself"
+fi
+file=$envf.hosts
+cp -p "$envf" "$file"
+# The first line NAME=... gets the value; a name the file does not have is added.
+set_line() {
+  awk -v n="$1=" -v kv="$1=$2" 'index($0, n) == 1 && !done { print kv; done = 1; next } { print } END { if (!done) print kv }' \
+    "$file" > "$file.tmp"
+  cat "$file.tmp" > "$file"
+  rm -f "$file.tmp"
+}
+# shellcheck disable=SC2086
+set -- $formers
+for kv in $changes; do
+  name=${kv%%=*}
+  if [ "$1" != - ]; then set_line "OLD_$name" "$1"; fi
+  set_line "$name" "${kv#*=}"
+  shift
+done
+# A former name that is a current one again (renamed back, or taken by another host) is no
+# former name: Caddy refuses two sites with one address.
+for name in $all; do
+  old=$(value "OLD_$name")
+  [ -n "$old" ] || continue
+  for host in $after; do
+    if [ "$host" = "$old" ]; then set_line "OLD_$name" ""; fi
+  done
+done
+# A later line of the same name would win over the one that was changed: the file is judged by
+# what it says when read, and replaced only when that is the plan.
+# shellcheck disable=SC2086
+set -- $after
+for name in $all; do
+  [ "$(value "$name")" = "$1" ] || { echo "$name does not read as $1 after the change (is the name set twice in $envf?): nothing written" >&2; exit 1; }
+  shift
+done
+chmod 600 "$file"
+mv "$file" "$envf"
+file=$envf
+for name in $all; do
+  old=$(value "OLD_$name")
+  [ -z "$old" ] || echo "former name kept as a redirect: $old -> $(value "$name")"
+done
+leftovers "is still written"
+echo "done on $(hostname). Nothing was restarted: make deploy PROFILE=$p && scripts/joda.sh check $p"
+REMOTE
+  if [ "$dry" = apply ]; then event "hosts $p"; fi
+}
+
+# A new password for the role `temporal` (the Temporal databases of a stack with
+# docker-compose.prod.yml). It is made on JODA and never shown: not in the output, not in an
+# argument of a process, not in the database log. Order: ALTER ROLE, a sign-in with the new value,
+# the env file, Temporal restarted with it. When a step fails, the role, the file and Temporal go
+# back to the former value and the command ends with 1. The db container and the one-shots still
+# carry the former value in their environment until the next deploy recreates them.
+rotate_temporal() {
+  local p=$1
+  stack "$p"
+  ssh "$JODA" "bash -s -- $(printf '%q ' "$PROJECT" "$ENVF" "$SITE" "$p")" <<'REMOTE'
+set -euo pipefail
+project=$1 envf=$2 site=$3 p=$4
+cd ~/deploy/terrareality/infra/nas
+[ -f "$envf" ] || { echo "missing infra/nas/$envf on $(hostname)" >&2; exit 1; }
+umask 077
+set -a; . "./$envf"; set +a
+export SITE_DIST=./$site
+case ":${COMPOSE_FILE:-}:" in
+  *:docker-compose.prod.yml:*) ;;
+  *) echo "$project has no Temporal database (COMPOSE_FILE in $envf is without docker-compose.prod.yml)" >&2; exit 1 ;;
+esac
+old=${TEMPORAL_DB_PASSWORD:-}
+[ -n "$old" ] || { echo "TEMPORAL_DB_PASSWORD is empty in $envf" >&2; exit 1; }
+dc() { docker compose -p "$project" --env-file "$envf" "$@"; }
+# This script arrives on stdin: every command gets its own (a pipe or /dev/null).
+health() { docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$(dc ps -q "$1" </dev/null)" 2>/dev/null </dev/null || true; }
+# The value travels as hex inside the SQL on psql's stdin. The statement is not logged, and a
+# failure is raised again without the text of the inner statement.
+set_password() {
+  printf "BEGIN;\nSET LOCAL log_statement = 'none';\nSET LOCAL log_min_error_statement = 'panic';\nSET LOCAL log_min_duration_statement = -1;\nDO \$do\$ BEGIN\n  EXECUTE format('ALTER ROLE temporal PASSWORD %%L', convert_from(decode('%s', 'hex'), 'UTF8'));\nEXCEPTION WHEN OTHERS THEN\n  RAISE EXCEPTION 'ALTER ROLE temporal failed (SQLSTATE %%)', SQLSTATE;\nEND \$do\$;\nCOMMIT;\n" \
+    "$(printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n')" \
+    | dc exec -T db psql -U terra -d postgres -q -v ON_ERROR_STOP=1 >/dev/null
+}
+# True when the role signs in with the value over the container's network address (pg_hba asks
+# for the password there; the socket and 127.0.0.1 are trusted). The value goes in as a password
+# file on stdin.
+can_login() {
+  printf '*:*:*:temporal:%s\n' "$(printf '%s' "$1" | sed -e 's/[\\:]/\\&/g')" \
+    | dc exec -T db sh -c 'umask 077; f=$(mktemp); cat > "$f"; PGPASSFILE=$f PGCONNECT_TIMEOUT=15 psql -w -h "$(hostname -i | cut -d" " -f1)" -U temporal -d temporal -Atqc "select 1" >/dev/null 2>&1; rc=$?; rm -f "$f"; exit $rc'
+}
+wait_temporal() { # up to ten minutes for a healthy Temporal (a loaded box starts it slowly)
+  local i
+  for i in $(seq 1 60); do
+    [ "$(health temporal)" != healthy ] || return 0
+    sleep 10
+  done
+  return 1
+}
+[ "$(health db)" = healthy ] || { echo "the db container of $project is not healthy: nothing changed" >&2; exit 1; }
+can_login "$old" || { echo "the role temporal does not sign in with the value in $envf: nothing changed (is the role there, does Temporal run?)" >&2; exit 1; }
+new=$(openssl rand -hex 32)
+[ ${#new} = 64 ] || { echo "openssl rand gave no value: nothing changed" >&2; exit 1; }
+if can_login "$new"; then echo "the sign-in check accepts any password (pg_hba trusts the container network?): nothing changed" >&2; exit 1; fi
+
+changed=
+restore() {
+  echo "going back to the former password" >&2
+  set_password "$old" || echo "FAIL  the role temporal could not be set back: ALTER ROLE temporal PASSWORD by hand, the value is TEMPORAL_DB_PASSWORD in $envf" >&2
+  if [ -f "$envf.before-rotate" ]; then mv "$envf.before-rotate" "$envf"; fi
+  # The shell's value wins over --env-file in docker compose: read the file again.
+  set -a; . "./$envf"; set +a
+  dc up -d --no-deps temporal </dev/null >/dev/null 2>&1 || true
+  if wait_temporal; then echo "Temporal runs with the former password again" >&2
+  else echo "FAIL  Temporal is not healthy after going back: scripts/joda.sh compose $p logs --tail 50 temporal" >&2; fi
+}
+on_exit() {
+  rc=$?
+  if [ -n "$changed" ]; then restore; [ "$rc" != 0 ] || rc=1; fi
+  exit "$rc"
+}
+trap on_exit EXIT
+
+cp -p "$envf" "$envf.before-rotate"
+if ! set_password "$new"; then rm -f "$envf.before-rotate"; echo "ALTER ROLE failed: nothing changed" >&2; exit 1; fi
+changed=1
+can_login "$new" || { echo "the role temporal does not sign in with the new password" >&2; exit 1; }
+PW=$new awk 'index($0, "TEMPORAL_DB_PASSWORD=") == 1 && !done { print "TEMPORAL_DB_PASSWORD=" ENVIRON["PW"]; done = 1; next } { print }' \
+  "$envf" > "$envf.new"
+grep -q '^TEMPORAL_DB_PASSWORD=.' "$envf.new" || { rm -f "$envf.new"; echo "$envf has no line TEMPORAL_DB_PASSWORD=" >&2; exit 1; }
+mv "$envf.new" "$envf"
+chmod 600 "$envf"
+# The shell's value wins over --env-file in docker compose: read the file again.
+set -a; . "./$envf"; set +a
+dc up -d --no-deps temporal </dev/null
+wait_temporal || { echo "Temporal is not healthy ten minutes after the restart with the new password" >&2; exit 1; }
+changed=
+rm -f "$envf.before-rotate"
+echo "the role temporal of $project has a new password: role, $envf and Temporal use it (the value was not shown)"
+echo "the db container and the one-shots carry the former value until the next deploy: make deploy PROFILE=$p"
+REMOTE
+  event "rotate temporal password $p"
+}
+
 # A read-only look at a deployed stack, for the minutes after a deploy and for a daily glance.
 # On JODA: every service runs (one-shots exited with 0), the schema is the checkout's last
 # migration, api and worker connect as terra_api, terractl works in the api container, a dump of
@@ -333,13 +573,13 @@ REMOTE
 # databases and the network range. From here: /healthz (waited for up to two minutes, so the check
 # can follow a deploy at once) and the five hosts through the tunnel.
 check() {
-  local p=$1 rc=0 body='' app api www img s3 code h i
+  local p=$1 rc=0 body='' app api www img s3 code h i old got formers
   stack "$p"
   if ! ssh "$JODA" "test -f $DIR/infra/nas/$ENVF"; then
     echo "FAIL  missing ~/$DIR/infra/nas/$ENVF on $JODA: this stack was never set up" >&2
     return 1
   fi
-  read -r app api www img s3 < <(ssh "$JODA" "set -a; . $DIR/infra/nas/$ENVF; set +a; echo \"\$APP_DOMAIN \$API_DOMAIN \$SITE_DOMAIN \$IMG_DOMAIN \$S3_DOMAIN\"")
+  read -r app api www img s3 formers < <(ssh "$JODA" "set -a; . $DIR/infra/nas/$ENVF; set +a; echo \"\$APP_DOMAIN \$API_DOMAIN \$SITE_DOMAIN \$IMG_DOMAIN \$S3_DOMAIN \${OLD_APP_DOMAIN:--}=\$APP_DOMAIN \${OLD_API_DOMAIN:--}=\$API_DOMAIN \${OLD_SITE_DOMAIN:--}=\$SITE_DOMAIN \${OLD_IMG_DOMAIN:--}=\$IMG_DOMAIN \${OLD_S3_DOMAIN:--}=\$S3_DOMAIN\"")
   # Right after a deploy the api needs a moment: /healthz gets two minutes before the rest is judged.
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     body=$(curl -sS -m 10 "https://$api/healthz" 2>&1) || true
@@ -456,6 +696,14 @@ REMOTE
       *) echo "ok    https://$h/ reaches the stack ($code)" ;;
     esac
   done
+  # A renamed host: the former name must lead to the same path on the new one (links in sent mail).
+  for h in $formers; do
+    old=${h%%=*}
+    [ "$old" != - ] || continue
+    got=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "https://$old/former?name=1" || true)
+    if [ "$got" = "307 https://${h#*=}/former?name=1" ]; then echo "ok    https://$old redirects to ${h#*=}"
+    else echo "FAIL  https://$old/former?name=1 answers '$got', not a redirect to https://${h#*=}/former?name=1"; rc=1; fi
+  done
   if [ $rc = 0 ]; then echo "$PROJECT: nothing wrong found"; else echo "$PROJECT: see FAIL above" >&2; fi
   return $rc
 }
@@ -485,10 +733,12 @@ case $cmd in
   compose) compose "${1:?profile qa|prod}" "${@:2}" ;;
   init-env) init_env "${1:?profile qa|prod}" "${@:2}" ;;
   tunnel) tunnel "${1:?profile qa|prod}" "${2:-}" ;;
+  hosts) hosts "${1:?profile qa|prod}" "${@:2}" ;;
+  rotate-temporal-password) rotate_temporal "${1:?profile prod}" ;;
   check) check "${1:?profile qa|prod}" ;;
   images) images ;;
   restore-test) restore_test ;;
   sync) sync ;;
   sync-check) sync_check ;;
-  *) sed -n '2,20p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,27p' "$0" >&2; exit 2 ;;
 esac

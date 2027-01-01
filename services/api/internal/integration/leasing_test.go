@@ -167,11 +167,16 @@ func TestLeaseAcceptance(t *testing.T) {
 	}
 
 	// Schedule: the deposit and every month the lease touches (13 for a year
-	// starting mid-month; no proration in v0), each split 50/50.
+	// that starts inside a month, 12 when it starts on the first; no
+	// proration in v0), each split 50/50.
+	months := 13
+	if today.Day() == 1 {
+		months = 12
+	}
 	var shares []share
 	e.must(200, "GET", "/v1/leases/"+id.String()+"/obligations", annaTok, nil, &shares)
-	if len(shares) != 2*14 {
-		t.Fatalf("shares %d", len(shares))
+	if len(shares) != 2*(1+months) {
+		t.Fatalf("shares %d, want the deposit and %d months for two tenants", len(shares), months)
 	}
 	var mine []share
 	for _, s := range shares {

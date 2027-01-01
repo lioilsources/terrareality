@@ -177,6 +177,9 @@ into `.env`, restart the consumers, verify, then revoke the old credential.
 consumers (`terra_api`: api, worker; owner: migrate; `temporal`: temporal; monitoring: exporters).
 There is no overlap; expect a few seconds of errors, schedule it.
 
+On the NAS stack (`infra/nas`) the role `temporal` has a command that does all of it and goes back
+when a step fails: `scripts/joda.sh rotate-temporal-password prod` (`infra/nas/README.md`).
+
 ## 9. `PGBACKREST_CIPHER_PASS`
 
 Never change in place: existing backups stay encrypted with the old passphrase. On compromise,
